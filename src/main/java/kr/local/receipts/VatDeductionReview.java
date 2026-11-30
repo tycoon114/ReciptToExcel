@@ -116,6 +116,24 @@ public final class VatDeductionReview {
                 + historyNote, currentTypeOnly ? "CANDIDATE_CURRENT_TYPE" : "CANDIDATE_CONDITIONAL");
     }
 
+    /** 과세유형은 별도 열에 표시하며, 저장된 원문과 판단 규칙은 그대로 유지합니다. */
+    public static String displayReason(Result result) {
+        if (result == null) return "";
+        String reason = s(result.reason());
+        var replacements = new String[][] {
+            {"일반과세자(01)·명시 세액·결제 증빙에 근거한 후보입니다.", "명시된 세액과 결제 증빙을 기준으로 공제 후보로 분류했습니다."},
+            {"세금계산서 발급 간이과세자(07)·명시 세액·결제 증빙에 근거한 후보입니다.", "명시된 세액과 결제 증빙을 기준으로 공제 후보로 분류했습니다."},
+            {"세금계산서 발급사업자로 구분되지 않은 간이과세자(02)로 조회되었습니다.", "조회된 공급자의 발급 유형을 기준으로 불공제 검토 대상입니다."},
+            {"면세사업자로 조회되었습니다. 면세사업자 거래의 일반 매입세액 공제와 사업상 비용 인정은 별개입니다.", "조회된 공급자 유형을 기준으로 불공제 검토 대상입니다. 사업상 비용 인정 여부는 별도로 확인하세요."},
+            {"면세사업자 조회 결과와 양수 부가세 입력이 충돌합니다.", "조회된 과세유형과 양수 부가세 입력이 충돌합니다."},
+            {"세금계산서 발급 간이과세자이나 거래일이 적용일보다 이전입니다.", "거래일이 세금계산서 발급 적용일보다 이전입니다."},
+            {"국세청 과세유형 미조회. 일반·간이·면세 여부와 거래 당시 유형을 확인하세요.", "국세청 조회를 실행하고 거래 당시 유형을 확인하세요."}
+        };
+        for (var replacement : replacements)
+            if (reason.startsWith(replacement[0])) return replacement[1] + reason.substring(replacement[0].length());
+        return reason;
+    }
+
     public static Result review(String reason, String rule) { return result("REVIEW", "확인 필요", reason, rule); }
     private static Result result(String code, String label, String reason, String rule) { return new Result(code, label, reason, rule, VERSION); }
     private static String s(String value) { return Objects.toString(value, ""); }

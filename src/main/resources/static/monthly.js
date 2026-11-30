@@ -62,7 +62,7 @@ window.MonthlyResults = (() => {
     for(const item of cardItems.slice(0,200)){
       const tax=item.tax,row=item.row,tr=document.createElement("tr");
       const values=[row.date,row.party,tax?.lookup?.taxType || "미조회",money(row.vat),tax?.candidateVat==null?"—":money(tax.candidateVat),
-        tax?.review?.label || "미조회",tax?.review?.reason || "카드 과세유형·부가세 검토를 실행해 주세요.",tax?(tax.mode==="TEST"?"테스트 조회":"국세청 실제 조회"):"미조회"];
+        tax?.review?.label || "미조회",tax?.displayReason || tax?.review?.reason || "카드 과세유형·부가세 검토를 실행해 주세요.",tax?(tax.mode==="TEST"?"테스트 조회":"국세청 실제 조회"):"미조회"];
       values.forEach(value=>{const cell=document.createElement("td");cell.textContent=value;tr.append(cell);});body.append(tr);
     }
     el("results-vat-empty").hidden=cardItems.length>0;
@@ -85,7 +85,7 @@ window.MonthlyResults = (() => {
     }
     for(const item of cardReviews.filter(item=>item.tax.review.code==="REVIEW")){
       const line=document.createElement("li");
-      line.textContent=`${item.file} · ${item.row.date} · ${item.row.party} · ${item.tax.mode==="TEST"?"테스트 조회":"실제 조회"} · ${item.tax.review.reason}`;
+      line.textContent=`${item.file} · ${item.row.date} · ${item.row.party} · ${item.tax.mode==="TEST"?"테스트 조회":"실제 조회"} · ${item.tax.displayReason || item.tax.review.reason}`;
       detail.append(line);
     }
     el("results-review-empty").hidden = detail.childElementCount > 0;

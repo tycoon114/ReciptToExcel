@@ -145,7 +145,7 @@ final class ImportWorkbook {
         if (tax == null) return new Object[]{"미조회", "미조회", "", "확인 필요", null, "카드 과세유형·부가세 검토를 실행해 주세요.", ""};
         return new Object[]{tax.lookup() == null ? "미조회" : tax.lookup().taxType(), tax.mode().equals("TEST") ? "테스트 조회" : "국세청 실제 조회",
                 tax.lookup() == null ? tax.checkedAt() : tax.lookup().checkedAt(), tax.review().label(), tax.candidateVat(),
-                tax.review().reason(), tax.review().ruleVersion()};
+                tax.displayReason(), tax.review().ruleVersion()};
     }
     private static Object[] append(Object[] row, Object[] extra) {
         var result = Arrays.copyOf(row, row.length + extra.length);

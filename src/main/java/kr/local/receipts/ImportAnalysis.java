@@ -43,7 +43,10 @@ public class ImportAnalysis {
     }
     public record CardReview(int page, int line, String sheet, String businessNumber, String mode,
             NtsBusinessLookup.Result lookup, VatDeductionReview.Result review, Long candidateVat,
-            String checkedAt, String lookupError) {}
+            String checkedAt, String lookupError) {
+        @com.fasterxml.jackson.annotation.JsonProperty(value = "displayReason", access = com.fasterxml.jackson.annotation.JsonProperty.Access.READ_ONLY)
+        public String displayReason() { return VatDeductionReview.displayReason(review); }
+    }
     public record Document(ImportFiles.Entry file, Result analysis) {}
     private final ImportFiles files;
     private final ObjectMapper json;
