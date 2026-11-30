@@ -14,10 +14,10 @@ window.ImportAnnotationsEditor=(()=>{
         value:source.annotations?.[row.annotationKey],tax:taxes.get(row.page+"/"+row.line+"/"+(row.sheet || ""))}));
     }).sort((a,b)=>a.row.date.localeCompare(b.row.date)||a.file.name.localeCompare(b.file.name));
   }
-  function values(item){return drafts.get(key(item)) || {purpose:item.value?.purpose || "",businessRelation:item.value?.businessRelation || "미확인",memo:item.value?.memo || ""};}
+  function values(item){return drafts.get(key(item)) || {purpose:item.value?.purpose || "",businessRelation:item.value?.businessRelation || "미확인",memo:item.value?.memo || "",description:item.value?.description ?? item.row.description ?? ""};}
   function changed(item,name,value){
     const current={...values(item),[name]:value};
-    if(current.purpose===(item.value?.purpose || "") && current.businessRelation===(item.value?.businessRelation || "미확인") && current.memo===(item.value?.memo || ""))drafts.delete(key(item));
+    if(current.purpose===(item.value?.purpose || "") && current.businessRelation===(item.value?.businessRelation || "미확인") && current.memo===(item.value?.memo || "") && current.description===(item.value?.description ?? item.row.description ?? ""))drafts.delete(key(item));
     else drafts.set(key(item),current);
     updateActions();
   }
@@ -49,7 +49,12 @@ window.ImportAnnotationsEditor=(()=>{
       textCell(tr,row.date);textCell(tr,labels[item.file.kind]);textCell(tr,row.party);
       const original=item.file.kind==="ACCOUNT_PDF"?`입금 ${money(row.deposit)} / 출금 ${money(row.withdrawal)}`:
         `합계 ${money(row.amount)} / 공급가액 ${money(row.supply)} / 부가세 ${money(row.vat)}`;
-      textCell(tr,original+" · "+(row.currency || "통화 미확인"));textCell(tr,row.description || "원본 적요 없음");
+      textCell(tr,original+" · "+(row.currency || "통화 미확인"));
+      const descriptionCell=document.createElement("td"),description=document.createElement("textarea"),source=document.createElement("small");
+      description.rows=2;description.maxLength=2000;description.value=values(item).description;description.disabled=saving;
+      description.setAttribute("aria-label",`${row.date} ${row.party} 적요`);description.placeholder="사용 내용을 적어 주세요";
+      description.addEventListener("input",()=>changed(item,"description",description.value));
+      source.textContent="원본: "+(row.description || "적요 없음");descriptionCell.append(description,source);tr.append(descriptionCell);
       selectCell(tr,item,"purpose",purposes);selectCell(tr,item,"businessRelation",relations);
       const td=document.createElement("td"),memo=document.createElement("textarea");memo.rows=2;memo.maxLength=2000;memo.value=values(item).memo;memo.disabled=saving;
       memo.setAttribute("aria-label",`${row.date} ${row.party} 메모`);memo.addEventListener("input",()=>changed(item,"memo",memo.value));td.append(memo);tr.append(td);

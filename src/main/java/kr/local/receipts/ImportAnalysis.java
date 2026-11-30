@@ -231,6 +231,8 @@ public class ImportAnalysis {
                 throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.CONFLICT,
                         "다른 창에서 보완 정보가 변경되었습니다. 창을 다시 열어 확인해 주세요.");
             var value = ImportAnnotations.value(edit);
+            if (edit.description() == null && before != null)
+                value = new ImportAnnotations.Value(value.purpose(), value.businessRelation(), value.memo(), value.updatedAt(), value.revision(), before.description());
             values.put(key, value); history.add(new ImportAnnotations.Change(key, before, value, value.updatedAt()));
         }
         annotations.save(new ImportAnnotations.State(values, history));

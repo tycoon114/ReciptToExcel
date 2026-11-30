@@ -64,7 +64,7 @@ window.MonthlyResults = (() => {
     for(const item of cardItems.slice(0,200)){
       const tax=item.tax,row=item.row,tr=document.createElement("tr");
       const values=[row.date,row.party,tax?.lookup?.taxType || "미조회",money(row.vat),tax?.candidateVat==null?"—":money(tax.candidateVat),
-        tax?.review?.label || "미조회",tax?.displayReason || tax?.review?.reason || "카드 과세유형·부가세 검토를 실행해 주세요.",tax?(tax.mode==="TEST"?"테스트 조회":tax.mode==="LIVE"?"국세청 실제 조회":"미조회"):"미조회",item.annotation?.purpose || "—",item.annotation?.businessRelation || "미입력",item.annotation?.memo || "—"];
+        tax?.review?.label || "미조회",tax?.displayReason || tax?.review?.reason || "카드 과세유형·부가세 검토를 실행해 주세요.",tax?(tax.mode==="TEST"?"테스트 조회":tax.mode==="LIVE"?"국세청 실제 조회":"미조회"):"미조회",item.annotation?.purpose || "—",item.annotation?.businessRelation || "미입력",item.annotation?.memo || "—",item.annotation?.description ?? row.description ?? "—"];
       values.forEach(value=>{const cell=document.createElement("td");cell.textContent=value;tr.append(cell);});body.append(tr);
     }
     el("results-vat-empty").hidden=cardItems.length>0;

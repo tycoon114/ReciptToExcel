@@ -12,8 +12,16 @@ import tools.jackson.databind.ObjectMapper;
 final class ImportAnnotations {
     static final Set<String> PURPOSES = Set.of("", "직원 식사", "거래처 식사·접대", "사무용품", "통신비", "임차료", "차량 관련", "회의", "출장·교통", "기타");
     static final Set<String> RELATIONS = Set.of("미확인", "업무용", "개인용", "혼합");
-    public record Value(String purpose, String businessRelation, String memo, String updatedAt, String revision) {}
-    public record Edit(String documentId, String rowKey, String expectedRevision, String purpose, String businessRelation, String memo) {}
+    public record Value(String purpose, String businessRelation, String memo, String updatedAt, String revision, String description) {
+        public Value(String purpose, String businessRelation, String memo, String updatedAt, String revision) {
+            this(purpose, businessRelation, memo, updatedAt, revision, null);
+        }
+    }
+    public record Edit(String documentId, String rowKey, String expectedRevision, String purpose, String businessRelation, String memo, String description) {
+        public Edit(String documentId, String rowKey, String expectedRevision, String purpose, String businessRelation, String memo) {
+            this(documentId, rowKey, expectedRevision, purpose, businessRelation, memo, null);
+        }
+    }
     public record Request(String month, List<Edit> edits) {}
     public record Change(String key, Value before, Value after, String changedAt) {}
     public record State(Map<String, Value> values, List<Change> history) {}
@@ -58,9 +66,9 @@ final class ImportAnnotations {
         String purpose = Objects.toString(edit.purpose(), "").strip();
         String relation = Objects.toString(edit.businessRelation(), "미확인").strip();
         String memo = Objects.toString(edit.memo(), "").strip();
-        if (!PURPOSES.contains(purpose) || !RELATIONS.contains(relation) || memo.length() > 2000)
-            throw ReceiptService.bad("사용 목적·업무 관련성을 확인하고 메모는 2,000자 이하로 입력해 주세요.");
-        return new Value(purpose, relation, memo, Instant.now().toString(), UUID.randomUUID().toString());
+        if (!PURPOSES.contains(purpose) || !RELATIONS.contains(relation) || (memo.length() > 2000 || edit.description() != null && edit.description().length() > 2000))
+            throw ReceiptService.bad("사용 목적·업무 관련성을 확인하고 적요·메모는 각각 2,000자 이하로 입력해 주세요.");
+        return new Value(purpose, relation, memo, Instant.now().toString(), UUID.randomUUID().toString(), edit.description() == null ? null : edit.description().strip());
     }
     static String category(Value value) {
         return switch (value.purpose()) {
@@ -71,11 +79,14 @@ final class ImportAnnotations {
             case "임차료" -> "지급임차료";
             case "회의" -> "회의비";
             case "출장·교통", "차량 관련" -> "여비교통비";
-            default -> ReceiptAnalyzer.classify(value.memo());
+            default -> ReceiptAnalyzer.classify(description(value));
         };
     }
     static String description(Value value) {
         String purpose = "통신비".equals(value.purpose()) ? "사무실 통신요금" : value.purpose();
-        return (purpose + " " + value.memo()).strip();
+        return (purpose + " " + Objects.toString(value.description(), "") + " " + value.memo()).strip();
+    }
+    static String effectiveDescription(ImportAnalysis.Transaction row, Value value) {
+        return value == null || value.description() == null ? Objects.toString(row.description(), "") : value.description();
     }
 }
