@@ -56,7 +56,7 @@ public class ImportCardVat {
                             && number.equals(previous.businessNumber()) && previous.lookup() != null)
                             .map(ImportAnalysis.CardReview::lookup).findFirst().orElse(null);
                 }
-                var review = evaluate(row, lookup, error);
+                var review = evaluate(row, lookup, error, document.annotations().get(row.annotationKey()));
                 Long candidate = review.code().equals("CANDIDATE") ? row.vat() : null;
                 reviews.add(new ImportAnalysis.CardReview(row.page(), row.line(), row.sheet(), number, mode, lookup,
                         review, candidate, Instant.now(clock).toString(), error));
@@ -129,6 +129,10 @@ public class ImportCardVat {
     }
 
     private static VatDeductionReview.Result evaluate(ImportAnalysis.Transaction row, NtsBusinessLookup.Result lookup, String failure) {
+        return evaluate(row, lookup, failure, null);
+    }
+
+    static VatDeductionReview.Result evaluate(ImportAnalysis.Transaction row, NtsBusinessLookup.Result lookup, String failure, ImportAnnotations.Value value) {
         if (!failure.isEmpty()) return VatDeductionReview.review("최근 조회 실패 · " + failure
                 + (lookup == null ? "" : " · 이전 실제 조회 사본을 표시합니다."), "LOOKUP_FAILED");
         if (!ReceiptMetadataParser.validBusinessNumber(row.businessNumber()))
@@ -137,8 +141,18 @@ public class ImportCardVat {
             return VatDeductionReview.review("취소·환불 내역입니다. 원거래의 세액과 연결해 검토하세요.", "REVERSAL");
         if (!"KRW".equals(row.currency())) return VatDeductionReview.review("통화가 원화로 확인되지 않았습니다.", "CURRENCY_UNKNOWN");
         if (!row.warning().isBlank()) return VatDeductionReview.review("추출 확인사항 해결 후 검토 · " + row.warning(), "EXTRACTION_REVIEW");
-        String purpose = Objects.toString(row.description(), "");
-        return VatDeductionReview.evaluate(new VatDeductionReview.Input(row.date(), row.party(), ReceiptAnalyzer.classify(purpose),
+        String purpose = value == null ? Objects.toString(row.description(), "") : ImportAnnotations.description(value);
+        String category = value == null ? ReceiptAnalyzer.classify(purpose) : ImportAnnotations.category(value);
+        if (value != null) {
+            if ("개인용".equals(value.businessRelation()))
+                return new VatDeductionReview.Result("NON_DEDUCTIBLE", "불공제 검토", "사용자가 개인용 지출로 입력해 공제 후보에서 제외했습니다.", "USER_PERSONAL", VatDeductionReview.VERSION);
+            if (!"업무용".equals(value.businessRelation()))
+                return VatDeductionReview.review("사용자가 업무 관련성을 " + value.businessRelation() + "으로 입력했습니다. 사업 귀속과 안분 여부를 확인하세요.", "USER_BUSINESS_RELATION");
+            if (value.purpose().isBlank()) return VatDeductionReview.review("사용 목적을 입력해 주세요.", "USER_PURPOSE_UNKNOWN");
+            if ("차량 관련".equals(value.purpose()))
+                return VatDeductionReview.review("차량 종류와 직접 영업용 여부를 확인한 뒤 공제 여부를 검토하세요.", "USER_VEHICLE");
+        }
+        return VatDeductionReview.evaluate(new VatDeductionReview.Input(row.date(), row.party(), category,
                 purpose, row.amount(), row.supply(), row.vat(), "법인카드", "", "", "NONE", row.businessNumber(), lookup, null));
     }
     private static String number(String value) { return Objects.toString(value, "").replace("-", "").strip(); }

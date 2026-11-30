@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="ko">
 <!-- 정적 화면 골격입니다. 실제 장부 데이터와 버튼 동작은 app.js가 연결합니다. -->
-<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>자료 가져오기 | ReceiptToExcel</title><link rel="stylesheet" href="/app.css"><script src="/bookkeeping.js" defer></script><script src="/duplicates.js" defer></script><script src="/nts.js" defer></script><script src="/nts-settings.js" defer></script><script src="/document-forms.js" defer></script><script src="/invoices.js" defer></script><script src="/app.js" defer></script><link rel="stylesheet" href="/imports.css"><script src="/imports.js" defer></script><link rel="stylesheet" href="/monthly.css"><script src="/monthly.js" defer></script></head>
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>자료 가져오기 | ReceiptToExcel</title><link rel="stylesheet" href="/app.css"><script src="/bookkeeping.js" defer></script><script src="/duplicates.js" defer></script><script src="/nts.js" defer></script><script src="/nts-settings.js" defer></script><script src="/document-forms.js" defer></script><script src="/invoices.js" defer></script><script src="/app.js" defer></script><link rel="stylesheet" href="/imports.css"><script src="/imports.js" defer></script><link rel="stylesheet" href="/monthly.css"><script src="/monthly.js" defer></script><script src="/import-annotations.js" defer></script></head>
 <body>
 <!-- 탐색 메뉴와 실행 방식 안내: 이 화면은 로컬 장부를 사용하는 단일 작업 공간입니다. -->
 <aside class="sidebar">
@@ -33,7 +33,7 @@
 <div class="month-picker" role="group" aria-label="조회 월 선택">
 <label for="results-month">조회 월</label><button type="button" id="results-previous" class="button" aria-label="이전 달">←</button><input id="results-month" type="month" min="1900-01" max="9999-12" required><button type="button" id="results-next" class="button" aria-label="다음 달">→</button><button type="button" id="results-current" class="button">이번 달</button>
 </div>
-<div class="row results-view-actions"><button type="button" id="results-test-lookup" class="button" disabled>테스트 조회 적용</button><button type="button" id="results-clear-test-lookup" class="button" disabled>테스트 조회 비우기</button><span class="results-note">선택한 조회 월의 10일자로 카드·계좌·세금계산서 테스트 내역을 생성합니다. 반복 적용은 같은 달의 테스트 내역을 교체하며, 테스트 조회 비우기로 제거할 수 있습니다.</span></div><div id="results-error" class="notice error" role="alert" hidden></div><label for="results-export-scope">엑셀 범위</label><select id="results-export-scope" class="results-export-scope"><option value="all">등록 자료 전체</option><option value="month">선택한 월</option></select><h2 id="results-period" class="results-period" aria-live="polite"></h2>
+<div class="row results-view-actions"><button type="button" id="results-edit-annotations" class="button primary" disabled>사용 목적·업무 관련성 입력</button><button type="button" id="results-test-lookup" class="button" disabled>테스트 조회 적용</button><button type="button" id="results-clear-test-lookup" class="button" disabled>테스트 조회 비우기</button><span class="results-note">선택한 조회 월의 10일자로 카드·계좌·세금계산서 테스트 내역을 생성합니다. 반복 적용은 같은 달의 테스트 내역을 교체하며, 테스트 조회 비우기로 제거할 수 있습니다.</span></div><div id="results-error" class="notice error" role="alert" hidden></div><label for="results-export-scope">엑셀 범위</label><select id="results-export-scope" class="results-export-scope"><option value="all">등록 자료 전체</option><option value="month">선택한 월</option></select><h2 id="results-period" class="results-period" aria-live="polite"></h2>
 <p class="results-note">자료별 사용일·입출금일·작성일 기준입니다. 금액은 추출된 원화 행의 합계입니다. 누락·통화 미확인 행과 처리현황을 확인해 주세요. 카드 부가세 검토는 별도 실행하며, 거래 간 대조·사진 연결은 준비 중입니다.</p>
 <section class="results-section" aria-labelledby="results-registration-title">
 <h2 id="results-registration-title">자료별 등록 현황</h2>
@@ -63,11 +63,19 @@
 <article class="result-card"><h3>검토 필요</h3><strong id="results-vat-pending">—</strong><p>사업자 미조회·판단 보류 내역</p></article>
 </div>
 </section>
-<section class="ledger-section results-vat-section" aria-labelledby="results-vat-list-title"><div class="section-heading"><div><h2 id="results-vat-list-title">거래별 과세유형·부가세 <span id="results-vat-count"></span></h2><p>과세유형은 별도 열에서 확인하고, 검토 사유에서는 공제·불공제·확인 필요의 이유를 확인하세요.</p></div></div><div class="table-scroll"><table class="results-vat-table"><thead><tr><th>거래일</th><th>거래처</th><th>과세유형</th><th>원본 부가세</th><th>공제 후보 세액</th><th>검토 결과</th><th>검토 사유</th><th>조회구분</th></tr></thead><tbody id="results-vat-rows"></tbody></table></div><p class="import-empty" id="results-vat-empty">선택한 월의 카드 내역이 없습니다.</p></section>
+<section class="ledger-section results-vat-section" aria-labelledby="results-vat-list-title"><div class="section-heading"><div><h2 id="results-vat-list-title">거래별 과세유형·부가세 <span id="results-vat-count"></span></h2><p>과세유형은 별도 열에서 확인하고, 검토 사유에서는 공제·불공제·확인 필요의 이유를 확인하세요.</p></div></div><div class="table-scroll"><table class="results-vat-table"><thead><tr><th>거래일</th><th>거래처</th><th>과세유형</th><th>원본 부가세</th><th>공제 후보 세액</th><th>검토 결과</th><th>검토 사유</th><th>조회구분</th><th>사용 목적</th><th>업무 관련성</th><th>사용자 메모</th></tr></thead><tbody id="results-vat-rows"></tbody></table></div><p class="import-empty" id="results-vat-empty">선택한 월의 카드 내역이 없습니다.</p></section>
 <section class="results-review" aria-labelledby="results-review-title">
 <div><h2 id="results-review-title">추출 확인사항 · 등록 자료 전체</h2><p id="results-review-empty">분석 결과를 불러오고 있습니다.</p><ul id="results-analysis-detail"></ul></div><button type="button" id="results-import" class="button">자료 가져오기</button>
 </section>
 </section>
+<dialog id="annotations-dialog" aria-labelledby="annotations-title">
+<div class="dialog-heading"><div><h2 id="annotations-title">사용 목적·업무 관련성 입력</h2><p>원본 날짜·거래처·금액·적요는 읽기 전용입니다. 보완 정보만 별도로 저장합니다.</p></div><button type="button" class="icon-button" id="annotations-close" aria-label="입력창 닫기">×</button></div>
+<div class="annotations-toolbar"><label>자료 종류 <select id="annotations-kind"><option value="">전체</option><option value="CARD_PDF">법인카드</option><option value="ACCOUNT_PDF">계좌 입출금</option><option value="TAX_INVOICE">세금계산서</option></select></label><span id="annotations-page"></span><button type="button" id="annotations-previous" class="button">이전</button><button type="button" id="annotations-next" class="button">다음</button></div>
+<p class="annotations-help">사용 목적·업무 관련성·메모를 입력한 뒤 저장·재검토를 누르세요. 저장된 국세청 조회 결과로 카드를 재검토하며 새 조회는 하지 않습니다. 미조회 거래는 별도 국세청 조회가 필요할 수 있습니다. 세금계산서 공제 검토는 아직 연결 전입니다.</p>
+<div id="annotations-message" class="notice" role="status" hidden></div>
+<div class="table-scroll annotations-scroll"><table class="annotations-table"><thead><tr><th>거래일</th><th>자료 종류</th><th>거래처</th><th>원본 금액 (읽기 전용)</th><th>원본 적요 (읽기 전용)</th><th>사용 목적</th><th>업무 관련성</th><th>사용자 메모</th><th>저장된 검토 결과</th><th>원본 위치</th></tr></thead><tbody id="annotations-rows"></tbody></table></div>
+<div class="annotations-footer"><span id="annotations-dirty">미저장 0건</span><span>금액은 변경하지 않습니다. 저장하면 월별 결과와 새 엑셀에 반영됩니다.</span><button type="button" id="annotations-save" class="button primary" disabled>저장·재검토</button></div>
+</dialog>
 <section id="legacy-workspace" hidden aria-label="기존 경비 지출장부"><button type="button" id="legacy-back" class="button legacy-return">← 자료 가져오기로</button>
   <header><div><span class="eyebrow">EXPENSE WORKSPACE</span><h1>경비 지출장부</h1><p>영수증을 읽고, 검토하고, 장부로 정리하세요.</p></div><div class="header-actions"><button id="refresh-button" class="button">새로고침</button><a class="button primary" id="export-link" href="/api/export.xlsx">↓ 엑셀 내보내기</a></div></header>
   <!-- 사진 등록: 업무 목적은 선택 입력이며 OCR 이후 계정과목 제안에 참고합니다. -->

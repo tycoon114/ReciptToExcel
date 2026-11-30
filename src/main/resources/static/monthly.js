@@ -15,6 +15,8 @@ window.MonthlyResults = (() => {
     el("results-period").textContent = valid ? `${Number(match[1])}년 ${Number(match[2])}월` : "조회할 월을 선택해 주세요.";
     el("results-previous").disabled = !valid || monthInput.value === "1900-01";
     el("results-next").disabled = !valid || monthInput.value === "9999-12";
+    el("results-edit-annotations").disabled=reviewing || exporting || !valid || !documents.some(sourceDocument=>
+      sourceDocument.file.kind!=="RECEIPT_PHOTO" && sourceDocument.analysis.rows.some(row=>row.date.startsWith(monthInput.value+"-")));
     el("results-test-lookup").disabled=reviewing || exporting || !valid;
     el("results-clear-test-lookup").disabled=reviewing || exporting || !documents.some(sourceDocument=>
       (sourceDocument.analysis.cardReviews || []).some(tax=>tax.mode==="TEST"));
@@ -48,7 +50,7 @@ window.MonthlyResults = (() => {
       for(const row of sourceDocument.analysis.rows){
         if(!valid || !row.date.startsWith(monthInput.value+"-"))continue;
         const tax=taxes.get(row.page+"/"+row.line+"/"+(row.sheet || ""));
-        const item={tax,row,file:sourceDocument.file.name};cardItems.push(item);
+        const item={tax,row,file:sourceDocument.file.name,annotation:sourceDocument.annotations?.[row.annotationKey]};cardItems.push(item);
         if(tax)cardReviews.push(item);
       }
     }
@@ -62,13 +64,13 @@ window.MonthlyResults = (() => {
     for(const item of cardItems.slice(0,200)){
       const tax=item.tax,row=item.row,tr=document.createElement("tr");
       const values=[row.date,row.party,tax?.lookup?.taxType || "미조회",money(row.vat),tax?.candidateVat==null?"—":money(tax.candidateVat),
-        tax?.review?.label || "미조회",tax?.displayReason || tax?.review?.reason || "카드 과세유형·부가세 검토를 실행해 주세요.",tax?(tax.mode==="TEST"?"테스트 조회":"국세청 실제 조회"):"미조회"];
+        tax?.review?.label || "미조회",tax?.displayReason || tax?.review?.reason || "카드 과세유형·부가세 검토를 실행해 주세요.",tax?(tax.mode==="TEST"?"테스트 조회":tax.mode==="LIVE"?"국세청 실제 조회":"미조회"):"미조회",item.annotation?.purpose || "—",item.annotation?.businessRelation || "미입력",item.annotation?.memo || "—"];
       values.forEach(value=>{const cell=document.createElement("td");cell.textContent=value;tr.append(cell);});body.append(tr);
     }
     el("results-vat-empty").hidden=cardItems.length>0;
     el("results-vat-count").textContent=cardItems.length>200?`${cardItems.length}건 중 200건 표시 · 전체는 엑셀에서 확인`:`${cardItems.length}건`;
     const tested=cardReviews.filter(item=>item.tax.mode==="TEST").length;
-    el("results-vat-source").textContent=cardReviews.length?`테스트 조회 ${tested}건 · 국세청 실제 조회 ${cardReviews.length-tested}건 · 카드 내역 기준`:
+    el("results-vat-source").textContent=cardReviews.length?`테스트 조회 ${tested}건 · 국세청 실제 조회 ${cardReviews.filter(item=>item.tax.mode==="LIVE").length}건 · 미조회 ${cardReviews.filter(item=>!["LIVE","TEST"].includes(item.tax.mode)).length}건 · 카드 내역 기준`:
       "자료 가져오기에서 카드 과세유형·부가세 검토를 실행하세요. 테스트 조회는 가상 응답을 사용합니다.";
     el("results-vat-candidate").textContent=cardReviews.length?cardReviews.reduce((sum,item)=>sum+(item.tax.candidateVat ?? 0),0).toLocaleString("ko-KR")+"원":"—";
     const excluded=cardReviews.filter(item=>item.tax.review.code==="NON_DEDUCTIBLE");
@@ -85,7 +87,7 @@ window.MonthlyResults = (() => {
     }
     for(const item of cardReviews.filter(item=>item.tax.review.code==="REVIEW")){
       const line=document.createElement("li");
-      line.textContent=`${item.file} · ${item.row.date} · ${item.row.party} · ${item.tax.mode==="TEST"?"테스트 조회":"실제 조회"} · ${item.tax.displayReason || item.tax.review.reason}`;
+      line.textContent=`${item.file} · ${item.row.date} · ${item.row.party} · ${item.tax.mode==="TEST"?"테스트 조회":item.tax.mode==="LIVE"?"실제 조회":"미조회"} · ${item.tax.displayReason || item.tax.review.reason}`;
       detail.append(line);
     }
     el("results-review-empty").hidden = detail.childElementCount > 0;
@@ -220,6 +222,7 @@ window.MonthlyResults = (() => {
     el("results-next").addEventListener("click", () => moveMonth(1));
     el("results-current").addEventListener("click", () => setMonth(now.getFullYear(), now.getMonth() + 1));
     el("results-import").addEventListener("click", () => ImportHome.showView("imports"));
+    window.addEventListener("annotations-saved",event=>{++revision;documents=event.detail;render();});
     window.addEventListener("imports-changed", event => {
       if(event.detail?.deletedId){
         ++revision;
@@ -231,6 +234,6 @@ window.MonthlyResults = (() => {
     window.addEventListener("workspace-view", event => { if (event.detail === "monthly") refresh(); });
     refresh();
   }
-  return { init };
+  return { init, getDocuments:()=>documents, refresh };
 })();
 MonthlyResults.init();

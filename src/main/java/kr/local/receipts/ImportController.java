@@ -28,6 +28,9 @@ public class ImportController {
         return ResponseEntity.noContent().build();
     }
     @GetMapping("/analysis") public List<ImportAnalysis.Document> analysis() throws IOException { return analysis.list(); }
+    @PostMapping("/annotations") public List<ImportAnalysis.Document> annotations(@RequestBody ImportAnnotations.Request request) throws IOException {
+        return analysis.saveAnnotations(request);
+    }
     @PostMapping("/card-vat") public List<ImportAnalysis.Document> cardVat(@RequestParam(defaultValue = "LIVE") String mode) throws IOException {
         return cardVat.review(mode);
     }

@@ -26,6 +26,9 @@ public class ImportAnalysis {
         @com.fasterxml.jackson.annotation.JsonProperty(value = "amountValidation", access = com.fasterxml.jackson.annotation.JsonProperty.Access.READ_ONLY)
         public ImportAmountValidation.Result amountValidation() { return ImportAmountValidation.evaluate(this); }
 
+        @com.fasterxml.jackson.annotation.JsonProperty(value = "annotationKey", access = com.fasterxml.jackson.annotation.JsonProperty.Access.READ_ONLY)
+        public String annotationKey() { return ImportAnnotations.fingerprint(this); }
+
         Transaction inSheet(String name) {
             return new Transaction(page, line, date, time, party, businessNumber, type, reference, originalReference,
                     amount, supply, vat, deposit, withdrawal, balance, description, currency, warning, name);
@@ -47,14 +50,19 @@ public class ImportAnalysis {
         @com.fasterxml.jackson.annotation.JsonProperty(value = "displayReason", access = com.fasterxml.jackson.annotation.JsonProperty.Access.READ_ONLY)
         public String displayReason() { return VatDeductionReview.displayReason(review); }
     }
-    public record Document(ImportFiles.Entry file, Result analysis) {}
+    public record Document(ImportFiles.Entry file, Result analysis, Map<String, ImportAnnotations.Value> annotations) {
+        public Document { annotations = annotations == null ? Map.of() : Map.copyOf(annotations); }
+        public Document(ImportFiles.Entry file, Result analysis) { this(file, analysis, Map.of()); }
+    }
     private final ImportFiles files;
     private final ObjectMapper json;
     private final Path root;
     private final Path testRoot;
+    private final ImportAnnotations annotations;
 
     public ImportAnalysis(ImportFiles files, ObjectMapper json, @Value("${app.data-dir}") String data) throws IOException {
         this.files = files;
+        annotations = new ImportAnnotations(json, data);
         this.json = json;
         root = Path.of(data).resolve("import-analysis");
         Files.createDirectories(root);
@@ -79,7 +87,10 @@ public class ImportAnalysis {
             for (var path : paths.filter(p -> p.getFileName().toString().endsWith(".json")).sorted().toList())
                 documents.addAll(Arrays.asList(json.readValue(Files.readString(path), Document[].class)));
         }
-        return List.copyOf(documents);
+        var state = annotations.read();
+        var decorated = new ArrayList<Document>();
+        for (var document : documents) decorated.add(withAnnotations(document, state));
+        return List.copyOf(decorated);
     }
 
     public synchronized Result analyze(String id) throws IOException {
@@ -119,6 +130,7 @@ public class ImportAnalysis {
 
     public synchronized void delete(String id) throws IOException {
         files.delete(id);
+        annotations.removeDocument(id);
         // 조회 결과도 파일별 분석 JSON 안에 보관되므로 함께 제거됩니다.
         Files.deleteIfExists(root.resolve(id + ".json"));
     }
@@ -135,6 +147,8 @@ public class ImportAnalysis {
     }
 
     public synchronized List<Document> clearTestReviews() throws IOException {
+        for (var document : list())
+            if ("application/x-receipt-generated-test".equals(document.file().mediaType())) annotations.removeDocument(document.file().id());
         // This directory contains only generated test snapshots, never uploaded Excel/PDF originals.
         try (var paths = Files.list(testRoot)) {
             for (var path : paths.filter(p -> p.getFileName().toString().endsWith(".json")).toList())
@@ -157,6 +171,69 @@ public class ImportAnalysis {
             Files.writeString(temporary, json.writeValueAsString(documents));
             Files.move(temporary, testRoot.resolve(selected + ".json"), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
         } finally { Files.deleteIfExists(temporary); }
+        return list();
+    }
+
+    private Document withAnnotations(Document document, ImportAnnotations.State state) {
+        var active = new LinkedHashMap<String, ImportAnnotations.Value>();
+        for (var row : document.analysis().rows()) {
+            var value = state.values().get(ImportAnnotations.key(document.file().id(), row.annotationKey()));
+            if (value != null) active.put(row.annotationKey(), value);
+        }
+        long stored = state.values().keySet().stream().filter(key -> key.startsWith(document.file().id() + "/")).count();
+        var issues = new ArrayList<>(document.analysis().issues());
+        if (stored > active.size()) issues.add(new Issue(0, "이전 보완 정보 " + (stored - active.size())
+                + "건이 현재 분석 행과 일치하지 않습니다. 정보는 보관되어 있으며 자동 적용하지 않았습니다."));
+        var reviews = document.analysis().cardReviews();
+        if (document.file().kind() == ImportFiles.Kind.CARD_PDF) {
+            var previous = new HashMap<String, CardReview>();
+            for (var tax : reviews) previous.put(tax.page() + "/" + tax.line() + "/" + Objects.toString(tax.sheet(), ""), tax);
+            var recalculated = new ArrayList<CardReview>();
+            for (var row : document.analysis().rows()) {
+                var tax = previous.get(row.page() + "/" + row.line() + "/" + Objects.toString(row.sheet(), ""));
+                var value = active.get(row.annotationKey());
+                if (tax == null && value == null) continue;
+                var lookup = tax == null ? null : tax.lookup();
+                String failure = tax == null ? "" : tax.lookupError();
+                var decision = ImportCardVat.evaluate(row, lookup, failure, value);
+                recalculated.add(new CardReview(row.page(), row.line(), row.sheet(), row.businessNumber().replace("-", ""),
+                        tax == null ? "NOT_QUERIED" : tax.mode(), lookup, decision,
+                        "CANDIDATE".equals(decision.code()) ? row.vat() : null,
+                        tax == null ? "" : tax.checkedAt(), failure));
+            }
+            reviews = recalculated;
+        }
+        var current = document.analysis();
+        return new Document(document.file(), new Result(current.id(), current.status(), current.analyzedAt(), current.rows(), issues, reviews), active);
+    }
+
+    public synchronized List<Document> saveAnnotations(ImportAnnotations.Request request) throws IOException {
+        if (request == null || request.edits() == null || request.edits().isEmpty() || request.edits().size() > 1000)
+            throw ReceiptService.bad("저장할 보완 정보를 1~1,000건 선택해 주세요.");
+        String selected = month(request.month());
+        if (selected.isEmpty()) throw ReceiptService.bad("보완할 월을 선택해 주세요.");
+        var allowed = new HashSet<String>();
+        for (var document : list()) {
+            if (document.file().kind() == ImportFiles.Kind.RECEIPT_PHOTO) continue;
+            for (var row : document.analysis().rows())
+                if (ImportWorkbook.included(row, selected)) allowed.add(ImportAnnotations.key(document.file().id(), row.annotationKey()));
+        }
+        var state = annotations.read();
+        var values = new LinkedHashMap<>(state.values()); var history = new ArrayList<>(state.history());
+        var seen = new HashSet<String>();
+        for (var edit : request.edits()) {
+            if (edit == null) throw ReceiptService.bad("보완 정보 형식을 확인해 주세요.");
+            String key = ImportAnnotations.key(edit.documentId(), edit.rowKey());
+            if (!allowed.contains(key) || !seen.add(key)) throw new org.springframework.web.server.ResponseStatusException(
+                    org.springframework.http.HttpStatus.CONFLICT, "대상 거래가 변경되었거나 삭제되었습니다. 창을 다시 열어 확인해 주세요.");
+            var before = values.get(key);
+            if (!Objects.toString(edit.expectedRevision(), "").equals(before == null ? "" : before.revision()))
+                throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.CONFLICT,
+                        "다른 창에서 보완 정보가 변경되었습니다. 창을 다시 열어 확인해 주세요.");
+            var value = ImportAnnotations.value(edit);
+            values.put(key, value); history.add(new ImportAnnotations.Change(key, before, value, value.updatedAt()));
+        }
+        annotations.save(new ImportAnnotations.State(values, history));
         return list();
     }
 

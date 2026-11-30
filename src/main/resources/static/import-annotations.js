@@ -1,0 +1,101 @@
+"use strict";
+window.ImportAnnotationsEditor=(()=>{
+  const el=id=>document.getElementById(id);
+  const purposes=["","직원 식사","거래처 식사·접대","사무용품","통신비","임차료","차량 관련","회의","출장·교통","기타"];
+  const relations=["미확인","업무용","개인용","혼합"];
+  const labels={CARD_PDF:"법인카드",ACCOUNT_PDF:"계좌 입출금",TAX_INVOICE:"세금계산서"};
+  let rows=[],drafts=new Map(),month="",page=0,saving=false;
+  const pageSize=50;
+  const key=item=>item.file.id+"/"+item.row.annotationKey;
+  function sourceRows(documents){
+    return documents.filter(source=>labels[source.file.kind]).flatMap(source=>{
+      const taxes=new Map((source.analysis.cardReviews || []).map(tax=>[tax.page+"/"+tax.line+"/"+(tax.sheet || ""),tax]));
+      return source.analysis.rows.filter(row=>row.date.startsWith(month+"-")).map(row=>({file:source.file,row,
+        value:source.annotations?.[row.annotationKey],tax:taxes.get(row.page+"/"+row.line+"/"+(row.sheet || ""))}));
+    }).sort((a,b)=>a.row.date.localeCompare(b.row.date)||a.file.name.localeCompare(b.file.name));
+  }
+  function values(item){return drafts.get(key(item)) || {purpose:item.value?.purpose || "",businessRelation:item.value?.businessRelation || "미확인",memo:item.value?.memo || ""};}
+  function changed(item,name,value){
+    const current={...values(item),[name]:value};
+    if(current.purpose===(item.value?.purpose || "") && current.businessRelation===(item.value?.businessRelation || "미확인") && current.memo===(item.value?.memo || ""))drafts.delete(key(item));
+    else drafts.set(key(item),current);
+    updateActions();
+  }
+  function updateActions(){
+    el("annotations-save").disabled=saving || drafts.size===0;
+    el("annotations-save").textContent=saving?"저장·재검토 중…":"저장·재검토";
+    el("annotations-dirty").textContent=`미저장 ${drafts.size}건`;
+    el("annotations-close").disabled=saving;
+    el("annotations-kind").disabled=saving;
+    el("annotations-previous").disabled=saving || page===0;
+    const count=filteredRows().length;
+    el("annotations-next").disabled=saving || (page+1)*pageSize>=count;
+  }
+  function filteredRows(){const kind=el("annotations-kind").value;return rows.filter(item=>!kind || item.file.kind===kind);}
+  function textCell(tr,text){const td=document.createElement("td");td.textContent=text;tr.append(td);return td;}
+  function selectCell(tr,item,name,options){
+    const td=document.createElement("td"),select=document.createElement("select");
+    select.setAttribute("aria-label",`${item.row.date} ${item.row.party} ${name==="purpose"?"사용 목적":"업무 관련성"}`);
+    for(const value of options){const option=document.createElement("option");option.value=value;option.textContent=value || "선택해 주세요";select.append(option);}
+    select.value=values(item)[name];select.disabled=saving;
+    select.addEventListener("change",()=>changed(item,name,select.value));td.append(select);tr.append(td);
+  }
+  function render(){
+    const selected=filteredRows(),pages=Math.max(1,Math.ceil(selected.length/pageSize));page=Math.min(page,pages-1);
+    const body=el("annotations-rows");body.replaceChildren();
+    const money=value=>value==null?"미기재":value.toLocaleString("ko-KR");
+    for(const item of selected.slice(page*pageSize,(page+1)*pageSize)){
+      const tr=document.createElement("tr"),row=item.row;
+      textCell(tr,row.date);textCell(tr,labels[item.file.kind]);textCell(tr,row.party);
+      const original=item.file.kind==="ACCOUNT_PDF"?`입금 ${money(row.deposit)} / 출금 ${money(row.withdrawal)}`:
+        `합계 ${money(row.amount)} / 공급가액 ${money(row.supply)} / 부가세 ${money(row.vat)}`;
+      textCell(tr,original+" · "+(row.currency || "통화 미확인"));textCell(tr,row.description || "원본 적요 없음");
+      selectCell(tr,item,"purpose",purposes);selectCell(tr,item,"businessRelation",relations);
+      const td=document.createElement("td"),memo=document.createElement("textarea");memo.rows=2;memo.maxLength=2000;memo.value=values(item).memo;memo.disabled=saving;
+      memo.setAttribute("aria-label",`${row.date} ${row.party} 메모`);memo.addEventListener("input",()=>changed(item,"memo",memo.value));td.append(memo);tr.append(td);
+      const review=item.tax?`${item.tax.review.label} · ${item.tax.displayReason || item.tax.review.reason}`:
+        item.file.kind==="CARD_PDF"?"보완 후 재검토 · 과세유형 미조회 시 국세청 조회가 추가로 필요합니다.":
+        item.file.kind==="TAX_INVOICE"?"보완 정보 저장 가능 · 세금계산서 공제 검토 연결 준비 중":"보완 정보 저장 · 계좌 금액에서 부가세를 추가로 계산하지 않습니다.";
+      textCell(tr,review);textCell(tr,item.file.name+" · "+(row.sheet || row.page+"쪽")+" · "+row.line+"행");body.append(tr);
+    }
+    el("annotations-page").textContent=`${selected.length}건 · ${page+1}/${pages}페이지`;
+    updateActions();
+  }
+  function close(){
+    if(saving)return;
+    if(drafts.size && !window.confirm("저장하지 않은 보완 정보가 있습니다. 저장하지 않고 닫을까요?"))return;
+    drafts.clear();el("annotations-dialog").close();
+  }
+  function open(){
+    const monthInput=el("results-month");if(!monthInput.validity.valid || !monthInput.value)return;
+    month=monthInput.value;drafts.clear();page=0;el("annotations-kind").value="";
+    rows=sourceRows(window.MonthlyResults.getDocuments());
+    el("annotations-title").textContent=month+" 사용 목적·업무 관련성 입력";
+    el("annotations-message").hidden=true;render();el("annotations-dialog").showModal();
+  }
+  async function save(){
+    if(saving || !drafts.size)return;
+    const edits=rows.filter(item=>drafts.has(key(item))).map(item=>({documentId:item.file.id,rowKey:item.row.annotationKey,
+      expectedRevision:item.value?.revision || "",...drafts.get(key(item))}));
+    if(edits.length>1000){el("annotations-message").textContent="한 번에 1,000건까지 저장할 수 있습니다.";el("annotations-message").hidden=false;return;}
+    saving=true;render();
+    try{
+      const documents=await api("/api/imports/annotations",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({month,edits})});
+      drafts.clear();rows=sourceRows(documents);
+      window.dispatchEvent(new CustomEvent("annotations-saved",{detail:documents}));
+      el("annotations-message").textContent="보완 정보를 저장하고 카드 내역을 재검토했습니다. 월별 결과와 새로 생성하는 엑셀에 반영됩니다.";
+      el("annotations-message").classList.remove("error");el("annotations-message").hidden=false;
+    }catch(error){el("annotations-message").textContent=error.message;el("annotations-message").classList.add("error");el("annotations-message").hidden=false;}
+    finally{saving=false;render();}
+  }
+  el("results-edit-annotations").addEventListener("click",open);
+  el("annotations-save").addEventListener("click",save);el("annotations-close").addEventListener("click",close);
+  el("annotations-kind").addEventListener("change",()=>{page=0;render();});
+  el("annotations-previous").addEventListener("click",()=>{page--;render();});el("annotations-next").addEventListener("click",()=>{page++;render();});
+  el("annotations-dialog").addEventListener("cancel",event=>{event.preventDefault();close();});
+  el("annotations-dialog").addEventListener("click",event=>{
+    if(event.target!==el("annotations-dialog"))return;const box=event.target.getBoundingClientRect();
+    if(event.clientX<box.left || event.clientX>box.right || event.clientY<box.top || event.clientY>box.bottom)close();
+  });
+  return {open};
+})();
