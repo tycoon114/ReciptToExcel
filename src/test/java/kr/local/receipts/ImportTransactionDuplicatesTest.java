@@ -92,6 +92,50 @@ class ImportTransactionDuplicatesTest {
         assertEquals(2,count(docs));assertTrue(review(find(docs,"old"),0).included());
         assertTrue(review(find(docs,"new"),0).included());assertFalse(review(find(docs,"third"),0).included());
     }
+    @Test void differentTimeRootsStayIncludedButOnlyActualPairsAppearInReviewSheet() throws Exception {
+        for (var kind : List.of(ImportFiles.Kind.CARD_PDF,ImportFiles.Kind.ACCOUNT_PDF)) {
+            var service=new ImportTransactionDuplicates(json,data.resolve(kind.name()).toString());
+            var original=doc("old",kind,List.of(row(2,"10:00:00","상호",61000)));
+            var added=doc("new",kind,List.of(row(3,"10:00:00","상호",61000),row(4,"10:30:00","상호",61000)));
+            var docs=service.apply(List.of(original,added));
+            assertEquals(2,count(docs));
+            assertTrue(ImportTransactionDuplicates.included(find(docs,"new"),added.analysis().rows().get(1)));
+            for (String action : List.of("PENDING","SAME","SEPARATE","LATER")) {
+                if (!action.equals("PENDING")) {
+                    service.decide(docs,choice(find(docs,"new"),action));docs=service.apply(List.of(original,added));
+                }
+                try(var book=new XSSFWorkbook(new ByteArrayInputStream(ImportWorkbook.create(docs,"2026-11")))) {
+                    assertEquals(action.equals("SEPARATE")?3:2,book.getSheet("통합내역").getLastRowNum());
+                    var review=book.getSheet("중복검토");assertEquals(2,review.getLastRowNum());
+                    for(int index=1;index<=review.getLastRowNum();index++)
+                        assertEquals("10:00:00",review.getRow(index).getCell(2).getStringCellValue());
+                }
+            }
+        }
+    }
+    @Test void invoiceReviewIncludesOnlyTheReferencedPurchaseAndCandidateWhileSaleAndRepeatStayIncluded() throws Exception {
+        var service=new ImportTransactionDuplicates(json,data.toString());
+        var original=doc("old",ImportFiles.Kind.TAX_INVOICE,List.of(row(2,"","상호",61000),row(3,"","상호",61000)));
+        var sale=new ImportAnalysis.Transaction(1,5,"2026-11-10","","상호","000-00-00015","매출","SALE-1","",
+                61000L,55455L,5545L,null,null,null,"매출 품목","KRW","","원본 시트");
+        var added=doc("new",ImportFiles.Kind.TAX_INVOICE,List.of(row(4,"","상호",61000),sale));
+        var docs=service.apply(List.of(original,added));
+        assertEquals(3,count(docs));
+        assertTrue(ImportTransactionDuplicates.included(find(docs,"new"),sale));
+        for (String action : List.of("PENDING","SAME","SEPARATE","LATER")) {
+            if (!action.equals("PENDING")) {
+                service.decide(docs,choice(find(docs,"new"),action));docs=service.apply(List.of(original,added));
+            }
+            try(var book=new XSSFWorkbook(new ByteArrayInputStream(ImportWorkbook.create(docs,"2026-11")))) {
+                int expected=action.equals("SEPARATE")?4:3;
+                assertEquals(expected,book.getSheet("통합내역").getLastRowNum());
+                assertEquals(expected,book.getSheet("세금계산서").getLastRowNum());
+                var review=book.getSheet("중복검토");assertEquals(2,review.getLastRowNum());
+                assertEquals("원본 시트 · 2행",review.getRow(1).getCell(9).getStringCellValue());
+                assertEquals("원본 시트 · 4행",review.getRow(2).getCell(9).getStringCellValue());
+            }
+        }
+    }
     @Test void deletingRepresentativePromotesRemainingSourceAndClearsSavedDecision() throws Exception {
         var service=new ImportTransactionDuplicates(json,data.toString());
         var old=doc("old",ImportFiles.Kind.CARD_PDF,List.of(row(2,"","상호",61000)));

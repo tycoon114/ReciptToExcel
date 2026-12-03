@@ -31,6 +31,10 @@ final class ImportWorkbook {
             var duplicateDetails = new ArrayList<Object[]>();
             var held = new LinkedHashMap<String,long[]>();
             var references = new HashMap<String,String>();
+            // A coarse group may also contain different-time transactions which were never comparison targets.
+            var comparisonTargets = new HashSet<String>();
+            for (var doc : documents) for (var review : doc.duplicateReviews().values())
+                if (!"PRIMARY".equals(review.status())) comparisonTargets.add(review.representative());
             for (var doc : documents) for (var row : doc.analysis().rows())
                 references.put(ImportTransactionDuplicates.member(doc.file().id(),row.annotationKey()),
                         doc.file().name()+" · "+location(row)+" · "+row.line()+"행");
@@ -56,7 +60,9 @@ final class ImportWorkbook {
                     var duplicateCells = new Object[]{duplicate == null ? "집계 포함" : duplicate.label(), aggregate ? "포함" : ImportTransactionDuplicates.pending(duplicate) ? "보류" : "중복 제외",
                             duplicate == null ? "" : references.getOrDefault(duplicate.representative(),"비교 대상 없음"),
                             duplicate == null ? "" : duplicate.reason(), duplicate == null ? "" : duplicate.decidedAt()};
-                    if (duplicate != null) duplicateDetails.add(append(new Object[]{label(file.kind()),row.date(),row.time(),row.party(),row.amount(),row.deposit(),row.withdrawal(),row.currency(),file.name(),location(row)},duplicateCells));
+                    boolean actualComparison = duplicate != null && (!"PRIMARY".equals(duplicate.status())
+                            || comparisonTargets.contains(ImportTransactionDuplicates.member(file.id(),row.annotationKey())));
+                    if (actualComparison) duplicateDetails.add(append(new Object[]{label(file.kind()),row.date(),row.time(),row.party(),row.amount(),row.deposit(),row.withdrawal(),row.currency(),file.name(),location(row)},duplicateCells));
                     if (ImportTransactionDuplicates.pending(duplicate)) {
                         String key = label(file.kind())+" / "+(row.currency().isBlank()?"통화 미확인":row.currency());
                         long[] values = held.computeIfAbsent(key,ignored->new long[6]);
