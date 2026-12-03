@@ -22,6 +22,12 @@ public class ApiErrors {
         return ResponseEntity.status(404).body(Map.of("message", "요청한 경로를 찾을 수 없습니다."));
     }
 
+    @ExceptionHandler(ImportFiles.DuplicateFileException.class)
+    public ResponseEntity<?> duplicateImport(ImportFiles.DuplicateFileException e) {
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("code", "DUPLICATE_IMPORT",
+                "message", e.getReason(), "existingFile", e.existing()));
+    }
+
     /** 서비스가 의도적으로 만든 오류 상태와 안내 문구를 그대로 전달합니다. */
     @ExceptionHandler(ResponseStatusException.class)
     public ResponseEntity<?> known(ResponseStatusException e) {

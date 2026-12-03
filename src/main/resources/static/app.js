@@ -12,7 +12,11 @@ const money = n => n == null ? "미확인" : new Intl.NumberFormat("ko-KR").form
 async function api(path, options = {}) {
   const response = await fetch(path, {...options, headers: {"X-Receipt-Client":"local-app", ...options.headers}});
   const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(data.message || `요청 실패 (${response.status}). 입력과 연결 상태를 확인해 주세요.`);
+  if (!response.ok) {
+    const error = new Error(data.message || `요청 실패 (${response.status}). 입력과 연결 상태를 확인해 주세요.`);
+    error.code = data.code; error.existingFile = data.existingFile;
+    throw error;
+  }
   return data;
 }
 // 성공 안내와 오류 안내는 같은 알림 영역을 사용하며 스타일과 접근성 상태를 함께 갱신합니다.

@@ -3,6 +3,9 @@ package kr.local.receipts;
 import java.io.IOException;
 import java.nio.file.*;
 import java.time.Instant;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
+import java.security.*;
 import java.util.*;
 import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.text.PDFTextStripper;
@@ -17,7 +20,19 @@ import tools.jackson.databind.ObjectMapper;
 public class ImportFiles {
     public enum Kind { CARD_PDF, ACCOUNT_PDF, TAX_INVOICE, RECEIPT_PHOTO }
     public record Entry(String id, Kind kind, String name, long size, String mediaType,
-                        int pages, String uploadedAt, String invoiceDirection) {}
+                        int pages, String uploadedAt, String invoiceDirection, String sha256) {
+        public Entry(String id, Kind kind, String name, long size, String mediaType, int pages, String uploadedAt, String invoiceDirection) {
+            this(id, kind, name, size, mediaType, pages, uploadedAt, invoiceDirection, null);
+        }
+    }
+    public static final class DuplicateFileException extends org.springframework.web.server.ResponseStatusException {
+        private final Entry existing;
+        DuplicateFileException(Entry existing) {
+            super(org.springframework.http.HttpStatus.CONFLICT, duplicateMessage(existing));
+            this.existing = existing;
+        }
+        public Entry existing() { return existing; }
+    }
     private final Path root;
     private final ObjectMapper json;
 
@@ -42,11 +57,13 @@ public class ImportFiles {
         return upload(kind, file, "");
     }
 
-    public Entry upload(Kind kind, MultipartFile file, String invoiceDirection) throws IOException {
+    public synchronized Entry upload(Kind kind, MultipartFile file, String invoiceDirection) throws IOException {
         if (!Set.of("", "매입", "매출").contains(invoiceDirection)) throw ReceiptService.bad("세금계산서의 매출·매입 구분을 확인해 주세요.");
         if (file.isEmpty() || file.getSize() > 25L * 1024 * 1024)
             throw ReceiptService.bad("파일은 25MB 이하로 선택해 주세요.");
         byte[] bytes = file.getBytes();
+        String hash = HexFormat.of().formatHex(digest().digest(bytes));
+        rejectDuplicate(bytes.length, hash);
         String name = Objects.toString(file.getOriginalFilename(), "자료").replace('\\', '/');
         name = name.substring(name.lastIndexOf('/') + 1);
         boolean pdf = name.toLowerCase(Locale.ROOT).endsWith(".pdf");
@@ -101,7 +118,7 @@ public class ImportFiles {
         }
         String id = UUID.randomUUID().toString();
         var entry = new Entry(id, kind, name, bytes.length, mediaType, pages, Instant.now().toString(),
-                kind == Kind.TAX_INVOICE ? invoiceDirection : "");
+                kind == Kind.TAX_INVOICE ? invoiceDirection : "", hash);
         Path original = root.resolve(id + ".bin");
         Path temp = Files.createTempFile(root, "pending-", ".tmp");
         try {
@@ -113,6 +130,42 @@ public class ImportFiles {
             Files.deleteIfExists(original);
             throw e;
         } finally { Files.deleteIfExists(temp); }
+    }
+
+    private void rejectDuplicate(long size, String hash) throws IOException {
+        for (var existing : list()) {
+            if (existing.size() != size) continue;
+            String stored = existing.sha256();
+            if (stored == null || !stored.matches("[0-9a-fA-F]{64}")) {
+                Path path = original(existing.id());
+                var digest = digest();
+                try (var input = new DigestInputStream(Files.newInputStream(path), digest)) {
+                    input.transferTo(java.io.OutputStream.nullOutputStream());
+                }
+                stored = HexFormat.of().formatHex(digest.digest());
+                existing = new Entry(existing.id(), existing.kind(), existing.name(), existing.size(), existing.mediaType(),
+                        existing.pages(), existing.uploadedAt(), existing.invoiceDirection(), stored);
+                Path temporary = Files.createTempFile(root, "hash-", ".tmp");
+                try {
+                    Files.writeString(temporary, json.writeValueAsString(existing));
+                    Files.move(temporary, root.resolve(existing.id() + ".json"), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+                } finally { Files.deleteIfExists(temporary); }
+            }
+            if (hash.equalsIgnoreCase(stored)) throw new DuplicateFileException(existing);
+        }
+    }
+
+    private static MessageDigest digest() {
+        try { return MessageDigest.getInstance("SHA-256"); }
+        catch (NoSuchAlgorithmException e) { throw new IllegalStateException(e); }
+    }
+
+    private static String duplicateMessage(Entry existing) {
+        String date = Objects.toString(existing.uploadedAt(), "미확인");
+        try { date = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss").withZone(ZoneId.of("Asia/Seoul")).format(Instant.parse(date)); }
+        catch (java.time.format.DateTimeParseException ignored) { }
+        return "이미 등록된 파일입니다. 기존 파일: " + existing.name() + " · 자료 종류: " + ImportWorkbook.label(existing.kind())
+                + " · 등록일: " + date;
     }
 
     public synchronized Entry get(String id) throws IOException {

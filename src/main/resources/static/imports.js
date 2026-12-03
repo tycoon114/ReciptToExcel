@@ -118,7 +118,7 @@ window.ImportHome=(()=>{
     const direction=kind==="TAX_INVOICE"?el("invoice-import-direction").value:"";
     const inputs=Array.from(document.querySelectorAll("[data-import-kind]"));
     inputs.forEach(node=>node.disabled=true);
-    let saved=0;const errors=[];
+    let saved=0;const errors=[],duplicates=[];
     try{
       for(let i=0;i<files.length;i++){
         const file=files[i],limit=kind==="RECEIPT_PHOTO"?10:25;
@@ -130,9 +130,16 @@ window.ImportHome=(()=>{
         const data=new FormData();data.append("kind",kind);data.append("file",file);
         data.append("invoiceDirection",direction);
         try{const entry=await api("/api/imports",{method:"POST",body:data});entries.unshift(entry);saved++;render();}
-        catch(error){errors.push(file.name+" · "+error.message);}
+        catch(error){
+          if(error.code==="DUPLICATE_IMPORT"){
+            duplicates.push(file.name+" · "+error.message);
+            if(error.existingFile && !entries.some(entry=>entry.id===error.existingFile.id))entries.unshift(error.existingFile);
+            render();
+          }else errors.push(file.name+" · "+error.message);
+        }
       }
-      message(`${labels[kind]} ${saved}개를 등록했습니다.`+(errors.length?"\n"+errors.join("\n"):""),errors.length>0);
+      message(`${labels[kind]} ${saved}개 등록 · 중복으로 건너뜀 ${duplicates.length}개`+
+        (duplicates.length?"\n"+duplicates.join("\n"):"")+(errors.length?"\n"+errors.join("\n"):""),errors.length>0);
     }finally{lock(false);input.value="";}
   }
   function fileDrag(event){return Array.from(event.dataTransfer?.types || []).includes("Files");}
