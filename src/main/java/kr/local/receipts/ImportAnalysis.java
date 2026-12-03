@@ -50,19 +50,28 @@ public class ImportAnalysis {
         @com.fasterxml.jackson.annotation.JsonProperty(value = "displayReason", access = com.fasterxml.jackson.annotation.JsonProperty.Access.READ_ONLY)
         public String displayReason() { return VatDeductionReview.displayReason(review); }
     }
-    public record Document(ImportFiles.Entry file, Result analysis, Map<String, ImportAnnotations.Value> annotations) {
-        public Document { annotations = annotations == null ? Map.of() : Map.copyOf(annotations); }
-        public Document(ImportFiles.Entry file, Result analysis) { this(file, analysis, Map.of()); }
+    public record Document(ImportFiles.Entry file, Result analysis, Map<String, ImportAnnotations.Value> annotations,
+            Map<String, ImportTransactionDuplicates.Review> duplicateReviews) {
+        public Document {
+            annotations = annotations == null ? Map.of() : Map.copyOf(annotations);
+            duplicateReviews = duplicateReviews == null ? Map.of() : Map.copyOf(duplicateReviews);
+        }
+        public Document(ImportFiles.Entry file, Result analysis) { this(file, analysis, Map.of(), Map.of()); }
+        public Document(ImportFiles.Entry file, Result analysis, Map<String, ImportAnnotations.Value> annotations) {
+            this(file, analysis, annotations, Map.of());
+        }
     }
     private final ImportFiles files;
     private final ObjectMapper json;
     private final Path root;
     private final Path testRoot;
     private final ImportAnnotations annotations;
+    private final ImportTransactionDuplicates transactionDuplicates;
 
     public ImportAnalysis(ImportFiles files, ObjectMapper json, @Value("${app.data-dir}") String data) throws IOException {
         this.files = files;
         annotations = new ImportAnnotations(json, data);
+        transactionDuplicates = new ImportTransactionDuplicates(json, data);
         this.json = json;
         root = Path.of(data).resolve("import-analysis");
         Files.createDirectories(root);
@@ -90,7 +99,7 @@ public class ImportAnalysis {
         var state = annotations.read();
         var decorated = new ArrayList<Document>();
         for (var document : documents) decorated.add(withAnnotations(document, state));
-        return List.copyOf(decorated);
+        return transactionDuplicates.apply(decorated);
     }
 
     public synchronized Result analyze(String id) throws IOException {
@@ -131,6 +140,7 @@ public class ImportAnalysis {
     public synchronized void delete(String id) throws IOException {
         files.delete(id);
         annotations.removeDocument(id);
+        transactionDuplicates.removeDocument(id);
         // 조회 결과도 파일별 분석 JSON 안에 보관되므로 함께 제거됩니다.
         Files.deleteIfExists(root.resolve(id + ".json"));
     }
@@ -148,7 +158,10 @@ public class ImportAnalysis {
 
     public synchronized List<Document> clearTestReviews() throws IOException {
         for (var document : list())
-            if ("application/x-receipt-generated-test".equals(document.file().mediaType())) annotations.removeDocument(document.file().id());
+            if ("application/x-receipt-generated-test".equals(document.file().mediaType())) {
+                annotations.removeDocument(document.file().id());
+                transactionDuplicates.removeDocument(document.file().id());
+            }
         // This directory contains only generated test snapshots, never uploaded Excel/PDF originals.
         try (var paths = Files.list(testRoot)) {
             for (var path : paths.filter(p -> p.getFileName().toString().endsWith(".json")).toList())
@@ -205,6 +218,11 @@ public class ImportAnalysis {
         }
         var current = document.analysis();
         return new Document(document.file(), new Result(current.id(), current.status(), current.analyzedAt(), current.rows(), issues, reviews), active);
+    }
+
+    public synchronized List<Document> saveDuplicateDecision(ImportTransactionDuplicates.Request request) throws IOException {
+        transactionDuplicates.decide(list(), request);
+        return list();
     }
 
     public synchronized List<Document> saveAnnotations(ImportAnnotations.Request request) throws IOException {

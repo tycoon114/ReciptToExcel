@@ -6,7 +6,7 @@ import org.apache.poi.ss.usermodel.*;
 import org.apache.poi.ss.util.CellRangeAddress;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 
-/** 원본 종류별 추출 내역을 한 파일에 담습니다. 증빙 간 중복 제거 전의 대조용 자료입니다. */
+/** 원본 종류별 추출 내역을 한 파일에 담습니다. 집계 포함 행만 거래 시트에 출력하고 보류·중복 제외 행은 중복검토에 남깁니다. */
 final class ImportWorkbook {
     static byte[] create(List<ImportAnalysis.Document> documents, String month) throws IOException {
         try (var book = new XSSFWorkbook(); var out = new ByteArrayOutputStream()) {
@@ -14,7 +14,7 @@ final class ImportWorkbook {
                     new Object[]{"조회 범위", month.isEmpty() ? "등록 자료 전체" : month + " · 자료별 거래일/작성일 기준"},
                     new Object[]{"자료 성격", "PDF·엑셀 원본에서 추출한 대조용 내역 · 원본 확인 후 사용"},
                     new Object[]{"통합내역", "카드·계좌·세금계산서를 날짜순으로 모은 내역 · 자료별 시트는 개발 대조용"},
-                    new Object[]{"합산 기준", "카드·계좌·세금계산서 간 거래 연결과 중복 제거는 후속 단계"},
+                    new Object[]{"합산 기준", "통합내역과 자료별 시트는 집계 포함 행만 출력 · 보류·중복 제외는 중복검토에 보관 · 자료 종류 간 거래 연결은 후속 단계"},
                     new Object[]{"부가세", "카드 내역에 기존 공제 검토 규칙 적용 · 공제 후보는 세무사 확인 필요"},
                     new Object[]{"테스트 조회", "조회구분이 테스트 조회인 행은 가상 응답을 사용한 개발 자료"},
                     new Object[]{"금액 검증", "카드・세금계산서의 공급가액＋부가세＝합계금액 확인 · 차이는 원본 통화 기준 · 일치해도 공제 가능을 뜻하지 않습니다."},
@@ -28,6 +28,12 @@ final class ImportWorkbook {
             var states = new ArrayList<Object[]>();
             var combined = new ArrayList<Object[]>();
             var vatDetails = new ArrayList<Object[]>();
+            var duplicateDetails = new ArrayList<Object[]>();
+            var held = new LinkedHashMap<String,long[]>();
+            var references = new HashMap<String,String>();
+            for (var doc : documents) for (var row : doc.analysis().rows())
+                references.put(ImportTransactionDuplicates.member(doc.file().id(),row.annotationKey()),
+                        doc.file().name()+" · "+location(row)+" · "+row.line()+"행");
             long cardCount = 0, vatTotal = 0, candidateTotal = 0, excludedTotal = 0;
             long missingVat = 0, unknownCurrency = 0, pending = 0, tested = 0, live = 0, reviewed = 0;
             for (var document : documents) {
@@ -45,7 +51,22 @@ final class ImportWorkbook {
                     var supplement = supplementCells(document.annotations().get(row.annotationKey()), file.kind(), row.description());
                     var cardTax = taxByRow.get(reviewKey(row.page(), row.line(), row.sheet()));
                     var tax = taxCells(cardTax, file.kind() == ImportFiles.Kind.CARD_PDF);
-                    if (file.kind() == ImportFiles.Kind.CARD_PDF) {
+                    var duplicate = ImportTransactionDuplicates.review(document,row);
+                    boolean aggregate = ImportTransactionDuplicates.included(document,row);
+                    var duplicateCells = new Object[]{duplicate == null ? "집계 포함" : duplicate.label(), aggregate ? "포함" : ImportTransactionDuplicates.pending(duplicate) ? "보류" : "중복 제외",
+                            duplicate == null ? "" : references.getOrDefault(duplicate.representative(),"비교 대상 없음"),
+                            duplicate == null ? "" : duplicate.reason(), duplicate == null ? "" : duplicate.decidedAt()};
+                    if (duplicate != null) duplicateDetails.add(append(new Object[]{label(file.kind()),row.date(),row.time(),row.party(),row.amount(),row.deposit(),row.withdrawal(),row.currency(),file.name(),location(row)},duplicateCells));
+                    if (ImportTransactionDuplicates.pending(duplicate)) {
+                        String key = label(file.kind())+" / "+(row.currency().isBlank()?"통화 미확인":row.currency());
+                        long[] values = held.computeIfAbsent(key,ignored->new long[6]);
+                        values[0]++; values[1]+=row.amount()==null?0:row.amount();
+                        values[2]+=row.deposit()==null?0:row.deposit(); values[3]+=row.withdrawal()==null?0:row.withdrawal();
+                        if(file.kind()!=ImportFiles.Kind.ACCOUNT_PDF && row.amount()==null)values[4]++;
+                        values[5]+=row.vat()==null?0:row.vat();
+                    }
+                    if (!aggregate) tax[4] = null;
+                    if (aggregate && file.kind() == ImportFiles.Kind.CARD_PDF) {
                         cardCount++;
                         boolean krw = "KRW".equals(row.currency());
                         if (!krw) unknownCurrency++;
@@ -63,17 +84,17 @@ final class ImportWorkbook {
                         vatDetails.add(append(new Object[]{row.date(), row.party(), row.businessNumber(), tax[0], row.amount(),
                                 row.vat(), tax[4], tax[3], tax[5], tax[1], row.currency(), file.name(), location(row)}, supplement));
                     }
-                    combined.add(append(new Object[]{row.date(), label(file.kind()), row.party(), row.amount(), row.supply(), row.vat(),
+                    if (aggregate) combined.add(append(new Object[]{row.date(), label(file.kind()), row.party(), row.amount(), row.supply(), row.vat(),
                             row.deposit(), row.withdrawal(), row.balance(), row.type(), row.reference(), row.originalReference(),
                             row.businessNumber(), row.time(), row.currency(), effectiveDescription, row.warning(), file.name(), location(row), file.id()}, append(append(tax, amountCells(row, file.kind())), supplement)));
-                    if (file.kind() == ImportFiles.Kind.CARD_PDF) cards.add(append(new Object[]{row.date(), row.time(), row.type(),
+                    if (aggregate && file.kind() == ImportFiles.Kind.CARD_PDF) cards.add(append(new Object[]{row.date(), row.time(), row.type(),
                             row.party(), row.businessNumber(), row.reference(), row.originalReference(), row.amount(), row.supply(), row.vat(),
-                            row.currency(), effectiveDescription, row.warning(), file.name(), location(row), row.line(), file.id()}, append(append(tax, amountCells(row, file.kind())), supplement)));
-                    if (file.kind() == ImportFiles.Kind.ACCOUNT_PDF) accounts.add(append(new Object[]{row.date(), row.time(), row.party(),
-                            row.deposit(), row.withdrawal(), row.balance(), row.currency(), effectiveDescription, row.warning(), file.name(), location(row), row.line(), file.id()}, supplement));
-                    if (file.kind() == ImportFiles.Kind.TAX_INVOICE) invoices.add(append(new Object[]{row.type(), row.date(), row.party(),
+                            row.currency(), effectiveDescription, row.warning(), file.name(), location(row), row.line(), file.id()}, append(append(append(tax, amountCells(row, file.kind())), supplement), duplicateCells)));
+                    if (aggregate && file.kind() == ImportFiles.Kind.ACCOUNT_PDF) accounts.add(append(new Object[]{row.date(), row.time(), row.party(),
+                            row.deposit(), row.withdrawal(), row.balance(), row.currency(), effectiveDescription, row.warning(), file.name(), location(row), row.line(), file.id()}, append(supplement, duplicateCells)));
+                    if (aggregate && file.kind() == ImportFiles.Kind.TAX_INVOICE) invoices.add(append(new Object[]{row.type(), row.date(), row.party(),
                             row.businessNumber(), row.reference(), row.originalReference(), row.supply(), row.vat(), row.amount(), effectiveDescription,
-                            row.warning(), file.name(), location(row), file.id()}, append(amountCells(row, file.kind()), supplement)));
+                            row.warning(), file.name(), location(row), file.id()}, append(append(amountCells(row, file.kind()), supplement), duplicateCells)));
                 }
             }
             combined.sort(Comparator.comparing((Object[] row) -> row[0].toString().isEmpty() ? "9999-99-99" : row[0].toString())
@@ -91,6 +112,17 @@ final class ImportWorkbook {
                     new Object[]{"원화 미확인 (건)", unknownCurrency, "금액 집계 제외 · 통화 확인 필요"},
                     new Object[]{"최종 납부 / 환급 예상액", "산정 전", "매출세액·매입 공제 검토·증빙 중복 제거 등을 반영한 최종 계산은 아직 제공하지 않습니다."},
                     new Object[]{"세금계산서", "요약 합산 제외", "카드와 중복 공제를 방지하기 위해 거래 연결·공제 검토 전에는 합산하지 않습니다."}));
+            summary.add(new Object[]{"중복 집계 기준", "미결 새 후보 집계 보류", "통합내역·자료별 거래 시트·카드 부가세 합계는 집계 포함 행만 사용합니다. 보류·중복 제외 건은 중복검토 시트에서 확인하세요."});
+            for (var entry : held.entrySet()) {
+                var h=entry.getValue(); String name=entry.getKey();
+                summary.add(new Object[]{"집계 보류 건수 · "+name,h[0],"기존 거래는 포함 · 새 미결 후보만 보류"});
+                if (name.startsWith("계좌 입출금")) {
+                    summary.add(new Object[]{"보류 입금액 · "+name,h[2],"입금·출금 별도 표시"});
+                    summary.add(new Object[]{"보류 출금액 · "+name,h[3],"입금·출금 별도 표시"});
+                } else summary.add(new Object[]{"보류 거래금액 · "+name,h[1],"원본 부호 유지 · 금액 미기재 "+h[4]+"건"});
+                summary.add(new Object[]{"보류 원본 부가세 · "+name,h[5],"원본 세액이며 공제 후보나 환급액이 아닙니다."});
+            }
+            if(held.isEmpty())summary.add(new Object[]{"집계 보류 건수",0,"미결 중복 후보 없음"});
             summary.addAll(registrationRows(documents, month));
             write(book, "부가세 요약", new String[]{"항목", "금액 / 건수", "산정 범위 / 안내"}, summary);
             vatDetails.sort(Comparator.comparing(row -> Objects.toString(row[0], "")));
@@ -99,10 +131,11 @@ final class ImportWorkbook {
             book.setSheetOrder("카드 부가세 검토", 1);
             book.setSheetOrder("통합내역", 2);
             book.setActiveSheet(0); book.setSelectedTab(0);
-            write(book, "카드내역", new String[]{"사용일자", "시각", "구분", "가맹점", "거래처 사업자번호", "승인번호", "원승인번호", "이용금액", "공급가액", "부가세", "통화", "적요", "추출 확인사항", "원본 파일", "페이지 / 시트", "원본 행", "자료 ID", "과세유형", "조회구분", "조회일시", "부가세 검토", "공제 후보 세액", "검토 사유", "검토 규칙버전", "금액 검증", "금액 차이 (공급가액+부가세-합계)", "금액 검증 사유", "취소·수정 안내", "사용 목적", "업무 관련성", "사용자 메모", "보완 저장일시", "보완 후 검토", "원본 적요"}, cards);
-            write(book, "계좌입출금", new String[]{"거래일자", "시각", "거래 상대방", "입금액", "출금액", "거래 후 잔액", "통화", "적요", "추출 확인사항", "원본 파일", "페이지 / 시트", "원본 행", "자료 ID", "사용 목적", "업무 관련성", "사용자 메모", "보완 저장일시", "보완 후 검토", "원본 적요"}, accounts);
-            write(book, "세금계산서", new String[]{"매출·매입", "작성일자", "거래처", "거래처 사업자번호", "문서 번호", "원문서 번호", "공급가액", "부가세", "합계금액", "품목·수정 사유", "추출 확인사항", "원본 파일", "페이지 / 시트", "자료 ID", "금액 검증", "금액 차이 (공급가액+부가세-합계)", "금액 검증 사유", "취소·수정 안내", "사용 목적", "업무 관련성", "사용자 메모", "보완 저장일시", "보완 후 검토", "원본 적요"}, invoices);
+            write(book, "카드내역", new String[]{"사용일자", "시각", "구분", "가맹점", "거래처 사업자번호", "승인번호", "원승인번호", "이용금액", "공급가액", "부가세", "통화", "적요", "추출 확인사항", "원본 파일", "페이지 / 시트", "원본 행", "자료 ID", "과세유형", "조회구분", "조회일시", "부가세 검토", "공제 후보 세액", "검토 사유", "검토 규칙버전", "금액 검증", "금액 차이 (공급가액+부가세-합계)", "금액 검증 사유", "취소·수정 안내", "사용 목적", "업무 관련성", "사용자 메모", "보완 저장일시", "보완 후 검토", "원본 적요", "중복 검토", "집계 반영", "비교 대상", "중복 검토 사유", "중복 판단일시"}, cards);
+            write(book, "계좌입출금", new String[]{"거래일자", "시각", "거래 상대방", "입금액", "출금액", "거래 후 잔액", "통화", "적요", "추출 확인사항", "원본 파일", "페이지 / 시트", "원본 행", "자료 ID", "사용 목적", "업무 관련성", "사용자 메모", "보완 저장일시", "보완 후 검토", "원본 적요", "중복 검토", "집계 반영", "비교 대상", "중복 검토 사유", "중복 판단일시"}, accounts);
+            write(book, "세금계산서", new String[]{"매출·매입", "작성일자", "거래처", "거래처 사업자번호", "문서 번호", "원문서 번호", "공급가액", "부가세", "합계금액", "품목·수정 사유", "추출 확인사항", "원본 파일", "페이지 / 시트", "자료 ID", "금액 검증", "금액 차이 (공급가액+부가세-합계)", "금액 검증 사유", "취소·수정 안내", "사용 목적", "업무 관련성", "사용자 메모", "보완 저장일시", "보완 후 검토", "원본 적요", "중복 검토", "집계 반영", "비교 대상", "중복 검토 사유", "중복 판단일시"}, invoices);
             write(book, "처리현황", new String[]{"원본 파일", "자료 종류", "분석 상태", "범위 내 추출 건수", "분석일시", "확인 페이지", "안내", "자료 ID"}, states);
+            write(book,"중복검토",new String[]{"자료 종류","거래일","시각","거래처","거래금액","입금액","출금액","통화","원본 파일","원본 위치","중복 검토","집계 반영","비교 대상","중복 검토 사유","중복 판단일시"},duplicateDetails);
             book.write(out);
             return out.toByteArray();
         }
@@ -110,7 +143,7 @@ final class ImportWorkbook {
 
     static boolean hasTransactions(List<ImportAnalysis.Document> documents, String month) {
         return documents.stream().filter(document -> document.file().kind() != ImportFiles.Kind.RECEIPT_PHOTO)
-                .anyMatch(document -> document.analysis().rows().stream().anyMatch(row -> included(row, month)));
+                .anyMatch(document -> document.analysis().rows().stream().anyMatch(row -> included(row, month) && ImportTransactionDuplicates.included(document,row)));
     }
 
     private static List<Object[]> registrationRows(List<ImportAnalysis.Document> documents, String month) {

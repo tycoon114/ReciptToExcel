@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="ko">
 <!-- 정적 화면 골격입니다. 실제 장부 데이터와 버튼 동작은 app.js가 연결합니다. -->
-<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>자료 가져오기 | ReceiptToExcel</title><link rel="stylesheet" href="/app.css"><script src="/bookkeeping.js" defer></script><script src="/duplicates.js" defer></script><script src="/nts.js" defer></script><script src="/nts-settings.js" defer></script><script src="/document-forms.js" defer></script><script src="/invoices.js" defer></script><script src="/app.js" defer></script><link rel="stylesheet" href="/imports.css"><script src="/imports.js" defer></script><link rel="stylesheet" href="/monthly.css"><script src="/monthly.js" defer></script><script src="/import-annotations.js" defer></script></head>
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>자료 가져오기 | ReceiptToExcel</title><link rel="stylesheet" href="/app.css"><script src="/bookkeeping.js" defer></script><script src="/duplicates.js" defer></script><script src="/nts.js" defer></script><script src="/nts-settings.js" defer></script><script src="/document-forms.js" defer></script><script src="/invoices.js" defer></script><script src="/app.js" defer></script><link rel="stylesheet" href="/imports.css"><script src="/transaction-duplicates.js" defer></script><script src="/imports.js" defer></script><link rel="stylesheet" href="/monthly.css"><script src="/monthly.js" defer></script><script src="/import-annotations.js" defer></script></head>
 <body>
 <!-- 탐색 메뉴와 실행 방식 안내: 이 화면은 로컬 장부를 사용하는 단일 작업 공간입니다. -->
 <aside class="sidebar">
@@ -29,6 +29,17 @@
 <div id="import-duplicate-items"></div>
 </section>
 
+<section id="transaction-duplicates" class="ledger-section" aria-labelledby="transaction-duplicate-title">
+<h2 id="transaction-duplicate-title" tabindex="-1">거래 중복 의심 검토</h2>
+<p>등록 자료 분석 후 같은 종류의 다른 파일에서 거래일시·거래처·금액이 같은 거래를 찾습니다. 시각이 없으면 날짜까지만 비교합니다. 원본 거래처의 공백·문자 폭을 정리해 비교하며 적요 수정은 비교 기준을 바꾸지 않습니다.</p>
+<p><strong>미확인·나중에 확인: 기존 거래만 집계하고 새 후보는 보류합니다.</strong> 같은 거래는 새 행을 중복 제외하며, 별개 거래는 각각 다른 행으로 반영하고 합계에 둘 다 포함합니다. 원본은 삭제하지 않습니다. 같은 파일 안의 반복 거래 건수는 유지합니다.</p>
+<div id="transaction-duplicate-summary" class="notice" aria-live="polite"></div>
+<div class="row"><label>자료 종류 <select id="transaction-duplicate-kind"><option value="">전체</option><option value="CARD_PDF">법인카드</option><option value="ACCOUNT_PDF">계좌 입출금</option><option value="TAX_INVOICE">세금계산서</option></select></label>
+<label>표시 <select id="transaction-duplicate-filter"><option value="pending">미확인·나중에 확인</option><option value="all">판단 완료 포함 전체</option></select></label></div>
+<p id="transaction-duplicate-status" role="status" aria-live="polite"></p>
+<div id="transaction-duplicate-items"></div><p id="transaction-duplicate-empty">현재 표시 조건의 중복 의심 내역이 없습니다. 미분석 자료는 먼저 분석해 주세요.</p>
+<div class="row"><button type="button" id="transaction-duplicate-previous" class="button">이전</button><span id="transaction-duplicate-page"></span><button type="button" id="transaction-duplicate-next" class="button">다음</button></div>
+</section>
 <section class="ledger-section" aria-labelledby="import-list-title">
 <div class="section-heading"><div><h2 id="import-list-title">등록한 자료 <span id="import-count">0개</span></h2><p>PDF·엑셀을 등록한 뒤 등록 자료 분석을 실행하세요. 이름이 달라도 내용이 완전히 같은 파일은 중복 등록하지 않으며, 기존 파일 정보를 안내합니다. 추출 확인사항은 월별 결과와 엑셀에 표시됩니다.</p></div></div>
 <div class="import-toolbar"><label>자료 종류<select id="import-kind-filter"><option value="">전체</option><option value="CARD_PDF">법인카드 내역</option><option value="ACCOUNT_PDF">계좌 입출금 내역</option><option value="TAX_INVOICE">세금계산서</option><option value="RECEIPT_PHOTO">영수증 사진</option></select></label></div>
@@ -39,6 +50,11 @@
 <div class="dialog-heading"><h2 id="import-duplicate-dialog-title" tabindex="-1">이미 등록된 파일이 있습니다</h2><button type="button" class="icon-button" data-close-duplicate-dialog aria-label="중복 안내 닫기">×</button></div>
 <div class="import-duplicate-dialog-content"><p id="import-duplicate-dialog-summary"></p><p id="import-duplicate-dialog-help">내용이 같은 파일은 추가하지 않았습니다. 기존 자료는 그대로 유지됩니다. 팝업을 닫아도 화면의 중복 안내에서 다시 확인할 수 있습니다.</p><div id="import-duplicate-dialog-items"></div></div>
 <div class="import-duplicate-dialog-footer"><button type="button" class="button" data-close-duplicate-dialog>닫기</button></div>
+</dialog>
+<dialog id="transaction-analysis-dialog" aria-labelledby="transaction-analysis-title" aria-describedby="transaction-analysis-help transaction-analysis-count">
+<div class="dialog-heading"><h2 id="transaction-analysis-title" tabindex="-1">분석 완료 · 중복 확인 필요</h2><button type="button" class="icon-button" data-close-transaction-analysis aria-label="중복 검토 안내 닫기">×</button></div>
+<div class="import-duplicate-dialog-content"><p id="transaction-analysis-count"></p><div id="transaction-analysis-summary"></div><p id="transaction-analysis-help">기존 반영 거래는 유지하고 안내된 새 후보는 합계·통합내역·자료별 거래 시트에서 보류했습니다. 같은 거래·별개 거래·나중에 확인을 선택해 주세요. 닫아도 보류 상태와 화면의 안내는 유지됩니다. 금액은 자료 종류·통화별로 표시하며 계좌 입금·출금은 따로 봅니다.</p></div>
+<div class="import-duplicate-dialog-footer"><button type="button" class="button" data-close-transaction-analysis>닫기</button><button type="button" id="transaction-analysis-review" class="button primary">검토하기</button></div>
 </dialog>
 <section id="monthly-results" hidden aria-labelledby="results-title">
 <header><div><h1 id="results-title" tabindex="-1">월별 결과</h1><p>월별 거래와 부가세 검토 현황을 확인하세요.</p></div><div class="header-actions"><div class="pending-action"><button type="button" id="results-export" class="button primary" disabled aria-describedby="results-export-help">엑셀 만들기</button><p id="results-export-help">통합내역과 개발 대조용 자료별 시트를 한 엑셀에 저장합니다.</p></div></div></header>
@@ -51,6 +67,11 @@
 <h2 id="results-registration-title">자료별 등록 현황</h2>
 <p class="results-note">등록 자료 없음은 실제 거래가 없다는 뜻이 아닙니다. 일부 자료가 없어도 엑셀을 만들 수 있으며, 선택한 월에 추출된 거래 내역이 하나도 없을 때만 월별 다운로드가 제한됩니다. 전체 등록 파일 수는 다른 달의 자료도 포함합니다.</p>
 <div class="table-scroll"><table><thead><tr><th>자료 종류</th><th>전체 등록 파일</th><th>선택 월 현황</th><th>안내</th></tr></thead><tbody id="results-registration-rows" aria-live="polite"></tbody></table></div>
+</section>
+<section class="results-section" aria-labelledby="results-duplicate-title">
+<h2 id="results-duplicate-title">중복 집계 보류</h2>
+<p class="results-note">아래 합계와 엑셀 통합내역은 기존 반영 거래를 유지하고 새 미결 후보를 제외합니다. 보류 금액은 자료 종류·통화별로 나눠 표시합니다. 계좌 입금·출금은 따로 보며 카드 사용액과 더하지 않습니다. 자료별 거래 시트에도 집계 포함 행만 출력하며, 보류·중복 제외 건은 중복검토 시트에 남습니다.</p>
+<div id="results-duplicate-summary" class="notice" aria-live="polite"></div><button type="button" id="results-duplicate-review" class="button">중복 의심건 검토하기</button>
 </section>
 <section class="results-section" aria-labelledby="results-transactions-title">
 <h2 id="results-transactions-title">거래 현황</h2>
@@ -75,7 +96,7 @@
 <article class="result-card"><h3>검토 필요</h3><strong id="results-vat-pending">—</strong><p>사업자 미조회·판단 보류 내역</p></article>
 </div>
 </section>
-<section class="ledger-section results-vat-section" aria-labelledby="results-vat-list-title"><div class="section-heading"><div><h2 id="results-vat-list-title">거래별 과세유형·부가세 <span id="results-vat-count"></span></h2><p>과세유형은 별도 열에서 확인하고, 검토 사유에서는 공제·불공제·확인 필요의 이유를 확인하세요.</p></div></div><div class="table-scroll"><table class="results-vat-table"><thead><tr><th>거래일</th><th>거래처</th><th>과세유형</th><th>원본 부가세</th><th>공제 후보 세액</th><th>검토 결과</th><th>검토 사유</th><th>조회구분</th><th>사용 목적</th><th>업무 관련성</th><th>사용자 메모</th><th>적요</th></tr></thead><tbody id="results-vat-rows"></tbody></table></div><p class="import-empty" id="results-vat-empty">선택한 월의 카드 내역이 없습니다.</p></section>
+<section class="ledger-section results-vat-section" aria-labelledby="results-vat-list-title"><div class="section-heading"><div><h2 id="results-vat-list-title">거래별 과세유형·부가세 <span id="results-vat-count"></span></h2><p>과세유형은 별도 열에서 확인하고, 검토 사유에서는 공제·불공제·확인 필요의 이유를 확인하세요.</p></div></div><div class="table-scroll"><table class="results-vat-table"><thead><tr><th>거래일</th><th>거래처</th><th>과세유형</th><th>원본 부가세</th><th>공제 후보 세액</th><th>검토 결과</th><th>검토 사유</th><th>조회구분</th><th>사용 목적</th><th>업무 관련성</th><th>사용자 메모</th><th>적요</th><th>중복 집계 상태</th></tr></thead><tbody id="results-vat-rows"></tbody></table></div><p class="import-empty" id="results-vat-empty">선택한 월의 카드 내역이 없습니다.</p></section>
 <section class="results-review" aria-labelledby="results-review-title">
 <div><h2 id="results-review-title">추출 확인사항 · 등록 자료 전체</h2><p id="results-review-empty">분석 결과를 불러오고 있습니다.</p><ul id="results-analysis-detail"></ul></div><button type="button" id="results-import" class="button">자료 가져오기</button>
 </section>

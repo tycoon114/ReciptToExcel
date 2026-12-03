@@ -3,7 +3,7 @@ window.ImportHome=(()=>{
   const labels={CARD_PDF:"법인카드 내역",ACCOUNT_PDF:"계좌 입출금 내역",TAX_INVOICE:"세금계산서",RECEIPT_PHOTO:"영수증 사진"};
   const el=id=>document.getElementById(id);
   let entries=[],busy=false,loadRevision=0;
-  let analyses=new Map();
+  let analyses=new Map(),analysisDocuments=[];
   let duplicateNotices=[],highlightedId="",highlightTimer,duplicateViewRevision=0;
   const states={PENDING:"분석 대기",READY:"추출 완료",REVIEW:"원본 확인 필요",FAILED:"분석 실패",PHOTO_PENDING:"사진 처리 대기"};
   function message(text,error=false){el("import-status").textContent=text;el("import-status").hidden=false;el("import-status").classList.toggle("error",error);}
@@ -121,8 +121,10 @@ window.ImportHome=(()=>{
     const current=++loadRevision;
     const [files,documents]=await Promise.all([api("/api/imports"),api("/api/imports/analysis")]);
     if(current!==loadRevision)return;
-    entries=files;analyses=new Map(documents.map(document=>[document.file.id,document.analysis]));render();
+    entries=files;analysisDocuments=documents;analyses=new Map(documents.map(document=>[document.file.id,document.analysis]));render();
+    window.dispatchEvent(new CustomEvent("imports-analysis-changed",{detail:documents}));
     window.dispatchEvent(new Event("imports-changed"));
+    return documents;
   }
   async function removeEntry(entry){
     if(busy)return;
@@ -162,7 +164,8 @@ window.ImportHome=(()=>{
         }catch(error){errors.push(file.name+" · "+error.message);}
       }
       message(`분석 완료 ${ready}/${documents.length}개. 월별 결과에서 엑셀을 만들 수 있습니다.`+(errors.length?"\n"+errors.join("\n"):""),errors.length>0);
-      await refresh();
+      const refreshed=await refresh();
+      if(refreshed)TransactionDuplicates.showAnalysisNotice(refreshed);
     }finally{lock(false);el("import-analyze").textContent="등록 자료 분석";}
   }
   async function reviewCardVat(){
@@ -238,6 +241,11 @@ window.ImportHome=(()=>{
     });
   }
   function init(){
+    for(const name of ["transaction-duplicates-changed","annotations-saved"])
+      window.addEventListener(name,event=>{
+        ++loadRevision;analysisDocuments=event.detail;analyses=new Map(event.detail.map(doc=>[doc.file.id,doc.analysis]));render();
+        window.dispatchEvent(new CustomEvent("imports-analysis-changed",{detail:analysisDocuments}));
+      });
     document.querySelectorAll("[data-close-duplicate-dialog]").forEach(button=>
       button.addEventListener("click",()=>el("import-duplicate-dialog").close()));
     el("import-duplicate-dialog").addEventListener("click",event=>{
@@ -267,8 +275,11 @@ window.ImportHome=(()=>{
       if(!el("import-home").hidden && !event.target.closest?.(".import-card"))message("자료 종류에 맞는 카드 안에 파일을 놓아 주세요.",true);
     });
     showView("imports");
+    window.addEventListener("workspace-view",event=>{
+      if(event.detail==="imports")refresh().catch(error=>message("자료 목록을 불러오지 못했습니다. "+error.message,true));
+    });
     refresh().catch(error=>message("자료 목록을 불러오지 못했습니다. "+error.message,true));
   }
-  return {init,showView};
+  return {init,showView,getDocuments:()=>analysisDocuments};
 })();
 ImportHome.init();

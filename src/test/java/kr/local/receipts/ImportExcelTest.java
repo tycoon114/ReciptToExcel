@@ -83,13 +83,13 @@ class ImportExcelTest {
             }
         }
         try (var book = new XSSFWorkbook(new ByteArrayInputStream(ImportWorkbook.create(service.list(), "")))) {
-            assertEquals(8, book.getNumberOfSheets()); assertEquals("부가세 요약", book.getSheetAt(0).getSheetName());
+            assertEquals(9, book.getNumberOfSheets()); assertEquals("부가세 요약", book.getSheetAt(0).getSheetName());
             assertEquals("카드 부가세 검토", book.getSheetAt(1).getSheetName());
             assertEquals("통합내역", book.getSheetAt(2).getSheetName());
-            assertEquals(12, book.getSheet("통합내역").getLastRowNum());
-            assertEquals(4, book.getSheet("카드내역").getLastRowNum());
-            assertEquals(4, book.getSheet("계좌입출금").getLastRowNum());
-            assertEquals(4, book.getSheet("세금계산서").getLastRowNum());
+            assertEquals(6, book.getSheet("통합내역").getLastRowNum());
+            assertEquals(2, book.getSheet("카드내역").getLastRowNum());
+            assertEquals(2, book.getSheet("계좌입출금").getLastRowNum());
+            assertEquals(2, book.getSheet("세금계산서").getLastRowNum());
             for (var sheet : book) for (var row : sheet) for (var cell : row)
                 assertNotEquals(OWN_NUMBER, cell.toString(), "당사 사업자번호가 출력되면 안 됩니다.");
             assertEquals(CellType.STRING, book.getSheet("세금계산서").getRow(1).getCell(4).getCellType());
