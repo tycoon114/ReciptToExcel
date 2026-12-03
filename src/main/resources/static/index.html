@@ -22,12 +22,24 @@
 <p class="import-note">PDF·엑셀은 파일당 25MB, 사진은 10MB까지 등록할 수 있습니다. PDF는 글자를 선택할 수 있는 문서로, 엑셀은 XLSX·XLS로 준비해 주세요. PDF 최대 100쪽 · 엑셀 최대 100시트·시트당 100,000행.</p>
 <section class="ledger-section" aria-label="카드 과세유형과 부가세 검토"><div class="section-heading"><div><h2>카드 과세유형·부가세 검토</h2><p>자료 분석 후 실행하세요. 실제 조회는 국세청 연결 설정의 키를 사용합니다. 재분석 후에는 검토를 다시 실행해 주세요.</p></div></div><div class="import-toolbar"><label>조회 방식<select id="import-vat-mode"><option value="LIVE">국세청 실제 조회</option><option value="TEST">테스트 조회 · 가상 샘플용</option></select></label><button type="button" class="button" id="import-vat-review" disabled>카드 과세유형·부가세 검토</button></div></section>
 <div id="import-status" class="notice import-status" role="status" hidden></div>
+<section id="import-duplicates" class="import-duplicates" aria-labelledby="import-duplicate-title" hidden>
+<h2 id="import-duplicate-title">이미 등록된 파일</h2>
+<p id="import-duplicate-summary" role="status"></p>
+<p class="import-duplicate-help">이름이 달라도 내용이 같은 파일은 추가하지 않습니다. 기존 자료 보기로 목록의 해당 파일을 확인하세요. 이 안내는 다음 파일 등록을 시작할 때까지 유지됩니다.</p>
+<div id="import-duplicate-items"></div>
+</section>
+
 <section class="ledger-section" aria-labelledby="import-list-title">
 <div class="section-heading"><div><h2 id="import-list-title">등록한 자료 <span id="import-count">0개</span></h2><p>PDF·엑셀을 등록한 뒤 등록 자료 분석을 실행하세요. 이름이 달라도 내용이 완전히 같은 파일은 중복 등록하지 않으며, 기존 파일 정보를 안내합니다. 추출 확인사항은 월별 결과와 엑셀에 표시됩니다.</p></div></div>
 <div class="import-toolbar"><label>자료 종류<select id="import-kind-filter"><option value="">전체</option><option value="CARD_PDF">법인카드 내역</option><option value="ACCOUNT_PDF">계좌 입출금 내역</option><option value="TAX_INVOICE">세금계산서</option><option value="RECEIPT_PHOTO">영수증 사진</option></select></label></div>
 <div class="table-scroll"><table class="import-table"><thead><tr><th>파일명</th><th>자료 종류</th><th>쪽 수 / 크기</th><th>등록일시</th><th>처리 상태</th><th>자료 관리</th></tr></thead><tbody id="import-rows"></tbody></table></div>
 <p id="import-empty" class="import-empty">자료 목록을 불러오고 있습니다.</p>
 </section></section>
+<dialog id="import-duplicate-dialog" aria-labelledby="import-duplicate-dialog-title" aria-describedby="import-duplicate-dialog-help">
+<div class="dialog-heading"><h2 id="import-duplicate-dialog-title" tabindex="-1">이미 등록된 파일이 있습니다</h2><button type="button" class="icon-button" data-close-duplicate-dialog aria-label="중복 안내 닫기">×</button></div>
+<div class="import-duplicate-dialog-content"><p id="import-duplicate-dialog-summary"></p><p id="import-duplicate-dialog-help">내용이 같은 파일은 추가하지 않았습니다. 기존 자료는 그대로 유지됩니다. 팝업을 닫아도 화면의 중복 안내에서 다시 확인할 수 있습니다.</p><div id="import-duplicate-dialog-items"></div></div>
+<div class="import-duplicate-dialog-footer"><button type="button" class="button" data-close-duplicate-dialog>닫기</button></div>
+</dialog>
 <section id="monthly-results" hidden aria-labelledby="results-title">
 <header><div><h1 id="results-title" tabindex="-1">월별 결과</h1><p>월별 거래와 부가세 검토 현황을 확인하세요.</p></div><div class="header-actions"><div class="pending-action"><button type="button" id="results-export" class="button primary" disabled aria-describedby="results-export-help">엑셀 만들기</button><p id="results-export-help">통합내역과 개발 대조용 자료별 시트를 한 엑셀에 저장합니다.</p></div></div></header>
 <div class="month-picker" role="group" aria-label="조회 월 선택">

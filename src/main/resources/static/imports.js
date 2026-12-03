@@ -4,6 +4,7 @@ window.ImportHome=(()=>{
   const el=id=>document.getElementById(id);
   let entries=[],busy=false,loadRevision=0;
   let analyses=new Map();
+  let duplicateNotices=[],highlightedId="",highlightTimer,duplicateViewRevision=0;
   const states={PENDING:"분석 대기",READY:"추출 완료",REVIEW:"원본 확인 필요",FAILED:"분석 실패",PHOTO_PENDING:"사진 처리 대기"};
   function message(text,error=false){el("import-status").textContent=text;el("import-status").hidden=false;el("import-status").classList.toggle("error",error);}
   function showView(view){
@@ -29,6 +30,8 @@ window.ImportHome=(()=>{
     const visible=entries.filter(entry=>!selected || entry.kind===selected);
     for(const entry of visible){
       const row=document.createElement("tr");
+      row.dataset.importId=entry.id;row.tabIndex=-1;
+      row.classList.toggle("import-row-highlight",entry.id===highlightedId);
       for(const text of [entry.name,labels[entry.kind],entry.pages?entry.pages+"쪽":Math.ceil(entry.size/1024)+" KB",
         new Date(entry.uploadedAt).toLocaleString("ko-KR"),status(entry)]){
         const cell=document.createElement("td");cell.textContent=text;row.append(cell);
@@ -44,8 +47,69 @@ window.ImportHome=(()=>{
     el("import-empty").hidden=visible.length>0;
     el("import-empty").textContent=selected?"이 종류로 등록한 자료가 없습니다.":"위에서 자료를 선택해 등록해 주세요.";
     el("import-count").textContent=visible.length+"개";
+    renderDuplicateNotices();
     el("import-analyze").disabled=busy || !entries.some(analyzable);
     el("import-vat-review").disabled=busy || !entries.some(entry=>entry.kind==="CARD_PDF" && analyses.get(entry.id)?.rows.length);
+  }
+  function renderDuplicateNotices(){
+    const section=el("import-duplicates"),body=el("import-duplicate-items");
+    section.hidden=duplicateNotices.length===0;body.replaceChildren();
+    const summary=`이미 등록된 파일 ${duplicateNotices.length}개는 추가하지 않았습니다. 기존 자료는 그대로 유지됩니다.`;
+    if(el("import-duplicate-summary").textContent!==summary)el("import-duplicate-summary").textContent=summary;
+    for(const notice of duplicateNotices)body.append(duplicateNoticeItem(notice));
+  }
+  function duplicateNoticeItem(notice,inDialog=false){
+      const article=document.createElement("article");article.className="import-duplicate-item";
+      const heading=document.createElement("h3");heading.textContent="올린 파일: "+notice.name;article.append(heading);
+      const existing=notice.existing;
+      if(existing){
+        const details=document.createElement("dl");
+        const date=new Date(existing.uploadedAt);
+        for(const [title,value] of [["기존 파일",existing.name],["자료 종류",labels[existing.kind] || existing.kind],
+          ["등록일",Number.isNaN(date.getTime())?"확인되지 않음":date.toLocaleString("ko-KR")]]){
+          const dt=document.createElement("dt"),dd=document.createElement("dd");dt.textContent=title;dd.textContent=value;details.append(dt,dd);
+        }
+        article.append(details);
+        const available=entries.some(entry=>entry.id===existing.id);
+        const button=document.createElement("button");button.type="button";button.className="button";
+        button.textContent="기존 자료 보기";button.disabled=busy || !available;
+        button.setAttribute("aria-label",existing.name+" 기존 자료 보기");
+        button.addEventListener("click",()=>{
+          if(inDialog)el("import-duplicate-dialog").close();
+          showExisting(existing.id).catch(error=>message("기존 자료를 찾지 못했습니다. "+error.message,true));
+        });
+        article.append(button);
+        if(!available){const help=document.createElement("p");help.textContent="현재 등록 목록에 없는 자료입니다. 삭제했거나 다른 창에서 변경했을 수 있습니다.";article.append(help);}
+      }else{const help=document.createElement("p");help.textContent=notice.message;article.append(help);}
+      return article;
+  }
+  function showDuplicateDialog(saved,failed){
+    if(!duplicateNotices.length)return;
+    const dialog=el("import-duplicate-dialog"),body=el("import-duplicate-dialog-items");body.replaceChildren();
+    el("import-duplicate-dialog-summary").textContent=`신규 등록 ${saved}개 · 중복으로 건너뜀 ${duplicateNotices.length}개 · 등록 실패 ${failed}개`;
+    for(const notice of duplicateNotices)body.append(duplicateNoticeItem(notice,true));
+    if(!dialog.open)dialog.showModal();
+    el("import-duplicate-dialog-title").focus();
+  }
+  async function showExisting(id){
+    if(busy)return;
+    const current=++duplicateViewRevision;
+    await refresh();
+    if(current!==duplicateViewRevision || busy)return;
+    const existing=entries.find(entry=>entry.id===id);
+    if(!existing){message("기존 자료가 현재 등록 목록에 없습니다. 삭제되었는지 확인해 주세요.",true);return;}
+    if(el("import-home").hidden)showView("imports");
+    el("import-kind-filter").value=existing.kind;
+    clearTimeout(highlightTimer);highlightedId=id;render();
+    const row=Array.from(el("import-rows").rows).find(item=>item.dataset.importId===id);
+    if(!row)return;
+    const reduced=window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    row.scrollIntoView({behavior:reduced?"auto":"smooth",block:"center",inline:"nearest"});row.focus({preventScroll:true});
+    highlightTimer=setTimeout(()=>{
+      if(highlightedId!==id)return;
+      highlightedId="";
+      for(const item of el("import-rows").rows)if(item.dataset.importId===id)item.classList.remove("import-row-highlight");
+    },8000);
   }
   function analyzable(entry){return ["application/pdf","application/vnd.ms-excel","application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"].includes(entry.mediaType);}
   function status(entry){
@@ -113,6 +177,7 @@ window.ImportHome=(()=>{
   }
   async function upload(input,selectedFiles=Array.from(input.files)){
     if(busy || !selectedFiles.length)return;
+    duplicateNotices=[];highlightedId="";clearTimeout(highlightTimer);++duplicateViewRevision;++loadRevision;
     lock(true);
     const files=Array.from(selectedFiles),kind=input.dataset.importKind;
     const direction=kind==="TAX_INVOICE"?el("invoice-import-direction").value:"";
@@ -133,14 +198,18 @@ window.ImportHome=(()=>{
         catch(error){
           if(error.code==="DUPLICATE_IMPORT"){
             duplicates.push(file.name+" · "+error.message);
+            duplicateNotices.push({name:file.name,existing:error.existingFile,message:error.message});
             if(error.existingFile && !entries.some(entry=>entry.id===error.existingFile.id))entries.unshift(error.existingFile);
             render();
           }else errors.push(file.name+" · "+error.message);
         }
       }
       message(`${labels[kind]} ${saved}개 등록 · 중복으로 건너뜀 ${duplicates.length}개`+
-        (duplicates.length?"\n"+duplicates.join("\n"):"")+(errors.length?"\n"+errors.join("\n"):""),errors.length>0);
-    }finally{lock(false);input.value="";}
+        (duplicates.length?"\n아래 중복 안내에서 기존 자료를 확인하세요.":"")+(errors.length?"\n"+errors.join("\n"):""),errors.length>0);
+    }finally{
+      lock(false);input.value="";
+      showDuplicateDialog(saved,errors.length);
+    }
   }
   function fileDrag(event){return Array.from(event.dataTransfer?.types || []).includes("Files");}
   function bindDrop(input){
@@ -169,6 +238,13 @@ window.ImportHome=(()=>{
     });
   }
   function init(){
+    document.querySelectorAll("[data-close-duplicate-dialog]").forEach(button=>
+      button.addEventListener("click",()=>el("import-duplicate-dialog").close()));
+    el("import-duplicate-dialog").addEventListener("click",event=>{
+      if(event.target!==el("import-duplicate-dialog"))return;
+      const box=event.target.getBoundingClientRect();
+      if(event.clientX<box.left || event.clientX>box.right || event.clientY<box.top || event.clientY>box.bottom)event.target.close();
+    });
     el("monthly-nav").addEventListener("click",()=>showView("monthly"));
     el("mobile-monthly").addEventListener("click",()=>showView("monthly"));
     el("mobile-imports").addEventListener("click",()=>showView("imports"));
