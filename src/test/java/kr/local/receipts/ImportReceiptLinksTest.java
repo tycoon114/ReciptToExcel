@@ -50,7 +50,7 @@ class ImportReceiptLinksTest {
     private byte[] png()throws Exception{
         var out=new ByteArrayOutputStream();javax.imageio.ImageIO.write(new java.awt.image.BufferedImage(20,40,java.awt.image.BufferedImage.TYPE_INT_RGB),"png",out);return out.toByteArray();
     }
-    @Test void exportPicturesFollowStableMembersAfterDateSortingAndExistingSheetsStay(){
+    @Test void exportPicturesFollowStableMembersAfterDateSortingAndExistingSheetsStay() throws Exception {
         var later=row(2,"2026-10-17",61000);var earlier=row(3,"2026-10-16",11000);var doc=document(List.of(later,earlier));
         var pictures=Map.of(ImportReceiptLinks.member(doc,later),List.of(new ImportReceiptLinks.Picture("p/1","receipt.pdf 1쪽",png())));
         try(var book=new XSSFWorkbook(new ByteArrayInputStream(ImportWorkbook.create(List.of(doc),"2026-10",pictures)))){
