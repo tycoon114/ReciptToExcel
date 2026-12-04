@@ -58,6 +58,13 @@ public class ImportAnalysis {
             duplicateReviews = duplicateReviews == null ? Map.of() : Map.copyOf(duplicateReviews);
             cancellationReviews = cancellationReviews == null ? Map.of() : Map.copyOf(cancellationReviews);
         }
+        @com.fasterxml.jackson.annotation.JsonProperty(value="invoiceReviews",access=com.fasterxml.jackson.annotation.JsonProperty.Access.READ_ONLY)
+        public Map<String,ImportInvoiceVat.Review> invoiceReviews() {
+            if(file.kind()!=ImportFiles.Kind.TAX_INVOICE)return Map.of();
+            var values=new LinkedHashMap<String,ImportInvoiceVat.Review>();
+            for(var row:analysis.rows())values.put(row.annotationKey(),ImportInvoiceVat.evaluate(this,row));
+            return values;
+        }
         public Document(ImportFiles.Entry file, Result analysis) { this(file, analysis, Map.of(), Map.of(), Map.of()); }
         public Document(ImportFiles.Entry file, Result analysis, Map<String, ImportAnnotations.Value> annotations) {
             this(file, analysis, annotations, Map.of(), Map.of());

@@ -31,6 +31,7 @@ window.MonthlyResults = (() => {
     TransactionDuplicates.renderSummary("results-duplicate-summary",valid?documents:[],valid?monthInput.value:"");
     renderAmountValidation(valid);
     CardCancellationReview.render(valid?documents:[],valid?monthInput.value:"");
+    InvoiceVatReview.render(valid?documents:[],valid?monthInput.value:"");
     const kindRows = kind => documents.filter(sourceDocument=> sourceDocument.file.kind === kind && sourceDocument.analysis.analyzedAt)
       .flatMap(sourceDocument=> sourceDocument.analysis.rows.filter(row=>TransactionDuplicates.included(sourceDocument,row))).filter(row => valid && row.date.startsWith(monthInput.value + "-"));
     function amount(id, kind, key) {

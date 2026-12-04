@@ -18,7 +18,7 @@ final class ImportWorkbook {
                     new Object[]{"자료 성격", "PDF·엑셀 원본에서 추출한 대조용 내역 · 원본 확인 후 사용"},
                     new Object[]{"통합내역", "카드·계좌·세금계산서를 날짜순으로 모은 내역 · 자료별 시트는 개발 대조용"},
                     new Object[]{"합산 기준", "통합내역과 자료별 시트는 집계 포함 행만 출력 · 보류·중복 제외는 중복검토에 보관 · 자료 종류 간 거래 연결은 후속 단계"},
-                    new Object[]{"부가세", "카드 내역에 기존 공제 검토 규칙 적용 · 공제 후보는 세무사 확인 필요"},
+                    new Object[]{"부가세", "카드와 매입 세금계산서 공제 후보를 별도 소계로 표시 · 자료 종류 간 중복 공제 대조 전 · 세무사 확인 필요"},
                     new Object[]{"테스트 조회", "조회구분이 테스트 조회인 행은 가상 응답을 사용한 개발 자료"},
                     new Object[]{"금액 검증", "카드・세금계산서의 공급가액＋부가세＝합계금액 확인 · 차이는 원본 통화 기준 · 일치해도 공제 가능을 뜻하지 않습니다."},
                     new Object[]{"빈칸", "확인하지 못했거나 원본에 없는 값 · 0원과 구분"},
@@ -67,6 +67,11 @@ final class ImportWorkbook {
                     var supplement = supplementCells(document.annotations().get(row.annotationKey()), file.kind(), row.description());
                     var cardTax = taxByRow.get(reviewKey(row.page(), row.line(), row.sheet()));
                     var tax = taxCells(cardTax, file.kind() == ImportFiles.Kind.CARD_PDF);
+                    var invoiceTax=file.kind()==ImportFiles.Kind.TAX_INVOICE?ImportInvoiceVat.evaluate(document,row):null;
+                    if(invoiceTax!=null) {
+                        var value=document.annotations().get(row.annotationKey());
+                        tax=new Object[]{"","기재자료·사용자 입력",value==null?"":value.updatedAt(),invoiceTax.label(),invoiceTax.candidateVat(),invoiceTax.reason(),invoiceTax.ruleVersion()};
+                    }
                     var duplicate = ImportTransactionDuplicates.review(document,row);
                     boolean aggregate = ImportTransactionDuplicates.included(document,row);
                     var duplicateCells = new Object[]{duplicate == null ? "집계 포함" : duplicate.label(), aggregate ? "포함" : ImportTransactionDuplicates.pending(duplicate) ? "보류" : "중복 제외",
@@ -142,7 +147,8 @@ final class ImportWorkbook {
                             row.deposit(), row.withdrawal(), row.balance(), row.currency(), effectiveDescription, row.warning(), file.name(), location(row), row.line(), file.id()}, append(supplement, duplicateCells)));
                     if (aggregate && file.kind() == ImportFiles.Kind.TAX_INVOICE) invoices.add(append(new Object[]{row.type(), row.date(), row.party(),
                             row.businessNumber(), row.reference(), row.originalReference(), row.supply(), row.vat(), row.amount(), effectiveDescription,
-                            row.warning(), file.name(), location(row), file.id()}, append(append(amountCells(row, file.kind()), supplement), duplicateCells)));
+                            row.warning(), file.name(), location(row), file.id()}, append(append(append(amountCells(row, file.kind()), supplement), duplicateCells),
+                                    new Object[]{invoiceTax.label(),invoiceTax.candidateVat(),invoiceTax.reason(),invoiceTax.ruleVersion()})));
                 }
             }
             cancellationPending=pendingCancellationLinks.size();
@@ -178,6 +184,7 @@ final class ImportWorkbook {
                 summary.add(new Object[]{"보류 원본 부가세 · "+name,h[5],"원본 세액이며 공제 후보나 환급액이 아닙니다."});
             }
             if(held.isEmpty())summary.add(new Object[]{"집계 보류 건수",0,"미결 중복 후보 없음"});
+            summary.addAll(invoiceSummaryRows(documents,month));
             summary.addAll(registrationRows(documents, month));
             write(book, "부가세 요약", new String[]{"항목", "금액 / 건수", "산정 범위 / 안내"}, summary);
             vatDetails.sort(Comparator.comparing(row -> Objects.toString(row[0], "")));
@@ -188,7 +195,7 @@ final class ImportWorkbook {
             book.setActiveSheet(0); book.setSelectedTab(0);
             write(book, "카드내역", new String[]{"사용일자", "시각", "구분", "가맹점", "거래처 사업자번호", "승인번호", "원승인번호", "이용금액", "공급가액", "부가세", "통화", "적요", "추출 확인사항", "원본 파일", "페이지 / 시트", "원본 행", "자료 ID", "과세유형", "조회구분", "조회일시", "부가세 검토", "공제 후보 세액", "검토 사유", "검토 규칙버전", "금액 검증", "금액 차이 (공급가액+부가세-합계)", "금액 검증 사유", "취소·수정 안내", "사용 목적", "업무 관련성", "사용자 메모", "보완 저장일시", "보완 후 검토", "원본 적요", "중복 검토", "집계 반영", "비교 대상", "중복 검토 사유", "중복 판단일시", "조정 전 공제 후보", "취소 조정 세액", "검토 보류 후보", "취소 연결 상태", "연결 원본 위치", "취소 검토 사유"}, cards);
             write(book, "계좌입출금", new String[]{"거래일자", "시각", "거래 상대방", "입금액", "출금액", "거래 후 잔액", "통화", "적요", "추출 확인사항", "원본 파일", "페이지 / 시트", "원본 행", "자료 ID", "사용 목적", "업무 관련성", "사용자 메모", "보완 저장일시", "보완 후 검토", "원본 적요", "중복 검토", "집계 반영", "비교 대상", "중복 검토 사유", "중복 판단일시"}, accounts);
-            write(book, "세금계산서", new String[]{"매출·매입", "작성일자", "거래처", "거래처 사업자번호", "문서 번호", "원문서 번호", "공급가액", "부가세", "합계금액", "품목·수정 사유", "추출 확인사항", "원본 파일", "페이지 / 시트", "자료 ID", "금액 검증", "금액 차이 (공급가액+부가세-합계)", "금액 검증 사유", "취소·수정 안내", "사용 목적", "업무 관련성", "사용자 메모", "보완 저장일시", "보완 후 검토", "원본 적요", "중복 검토", "집계 반영", "비교 대상", "중복 검토 사유", "중복 판단일시"}, invoices);
+            write(book, "세금계산서", new String[]{"매출·매입", "작성일자", "거래처", "거래처 사업자번호", "문서 번호", "원문서 번호", "공급가액", "부가세", "합계금액", "품목·수정 사유", "추출 확인사항", "원본 파일", "페이지 / 시트", "자료 ID", "금액 검증", "금액 차이 (공급가액+부가세-합계)", "금액 검증 사유", "취소·수정 안내", "사용 목적", "업무 관련성", "사용자 메모", "보완 저장일시", "보완 후 검토", "원본 적요", "중복 검토", "집계 반영", "비교 대상", "중복 검토 사유", "중복 판단일시", "부가세 검토", "공제 후보 세액", "검토 사유", "검토 규칙버전"}, invoices);
             write(book, "처리현황", new String[]{"원본 파일", "자료 종류", "분석 상태", "범위 내 추출 건수", "분석일시", "확인 페이지", "안내", "자료 ID"}, states);
             write(book,"중복검토",new String[]{"자료 종류","거래일","시각","거래처","거래금액","입금액","출금액","통화","원본 파일","원본 위치","중복 검토","집계 반영","비교 대상","중복 검토 사유","중복 판단일시"},duplicateDetails);
             write(book,"취소환불 검토",new String[]{"취소일","거래처","취소금액","원본 취소 부가세","연결상태","원거래일","원사용액","원거래 위치","원거래 공제 후보","취소 조정 세액","원거래 검토 보류 후보","월간 검토","검토 사유","취소 원본 파일","취소 원본 위치","조정 후 남은 공제 후보"},cancellationDetails);
@@ -202,6 +209,24 @@ final class ImportWorkbook {
                 .anyMatch(document -> document.analysis().rows().stream().anyMatch(row -> included(row, month) && ImportTransactionDuplicates.included(document,row)));
     }
 
+    private static List<Object[]> invoiceSummaryRows(List<ImportAnalysis.Document> documents,String month) {
+        long count=0,vat=0,candidate=0,excluded=0,pending=0,missing=0,unknown=0;
+        for(var doc:documents)if(doc.file().kind()==ImportFiles.Kind.TAX_INVOICE)for(var row:doc.analysis().rows()) {
+            if(!included(row,month)||!ImportTransactionDuplicates.included(doc,row))continue;
+            var review=ImportInvoiceVat.evaluate(doc,row);
+            if("REVIEW".equals(review.code()))pending++;
+            if(!"매입".equals(row.type()))continue;
+            count++;if(row.vat()==null)missing++;
+            if(!"KRW".equals(row.currency())){unknown++;continue;}
+            vat+=row.vat()==null?0:row.vat();candidate+=review.candidateVat()==null?0:review.candidateVat();
+            if("NON_DEDUCTIBLE".equals(review.code())&&row.vat()!=null)excluded+=row.vat();
+        }
+        return List.of(new Object[]{"매입 세금계산서 건수",count,"집계 포함 매입만 · 매출 제외"},
+                new Object[]{"매입 세금계산서 원본 부가세 합계 (원)",vat,"기재 원화 세액 · 세액 미기재 "+missing+"건 / 외화·통화 미확인 "+unknown+"건"},
+                new Object[]{"매입 세금계산서 공제 후보 소계 (원)",candidate,"카드 소계와 별도 · 카드·세금계산서 간 중복 공제 대조 전 · 환급 확정 아님"},
+                new Object[]{"매입 세금계산서 불공제 검토 세액 (원)",excluded,"개인용·거래처 식사·접대 등 입력에 따른 제외 세액"},
+                new Object[]{"세금계산서 검토 필요 (건)",pending,"사용 목적·업무 관련성·금액·구분·수정 여부 등 확인"});
+    }
     private static List<Object[]> registrationRows(List<ImportAnalysis.Document> documents, String month) {
         var values = new ArrayList<Object[]>();
         values.add(new Object[]{"자료 등록 현황", "등록 자료 없음 ≠ 실제 거래 없음", "파일이 있어도 미분석·날짜 미확인 내역은 선택 월에서 빠질 수 있습니다. [개발 테스트]는 생성한 가상 내역입니다."});
@@ -236,7 +261,7 @@ final class ImportWorkbook {
     private static Object[] supplementCells(ImportAnnotations.Value value, ImportFiles.Kind kind, String originalDescription) {
         if (value == null) return new Object[]{"", "", "", "", "", originalDescription};
         String status = kind == ImportFiles.Kind.CARD_PDF ? "저장된 조회·보완 정보로 재검토" : kind == ImportFiles.Kind.TAX_INVOICE
-                ? "보완 정보 저장 · 공제 검토 연결 준비 중" : "보완 정보 저장 · 부가세 추가 집계 안 함";
+                ? "기재자료·보완 정보로 매입 부가세 재검토" : "보완 정보 저장 · 부가세 추가 집계 안 함";
         return new Object[]{value.purpose(), value.businessRelation(), value.memo(), value.updatedAt(), status, originalDescription};
     }
 

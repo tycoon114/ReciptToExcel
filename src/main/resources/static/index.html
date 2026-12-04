@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="ko">
 <!-- 정적 화면 골격입니다. 실제 장부 데이터와 버튼 동작은 app.js가 연결합니다. -->
-<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>자료 가져오기 | ReceiptToExcel</title><link rel="stylesheet" href="/app.css"><script src="/bookkeeping.js" defer></script><script src="/duplicates.js" defer></script><script src="/nts.js" defer></script><script src="/nts-settings.js" defer></script><script src="/document-forms.js" defer></script><script src="/invoices.js" defer></script><script src="/app.js" defer></script><link rel="stylesheet" href="/imports.css"><script src="/transaction-duplicates.js" defer></script><script src="/imports.js" defer></script><link rel="stylesheet" href="/receipt-links.css"><script src="/receipt-links.js" defer></script><link rel="stylesheet" href="/monthly.css"><script src="/card-cancellations.js" defer></script><script src="/monthly.js" defer></script><script src="/import-annotations.js" defer></script></head>
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>자료 가져오기 | ReceiptToExcel</title><link rel="stylesheet" href="/app.css"><script src="/bookkeeping.js" defer></script><script src="/duplicates.js" defer></script><script src="/nts.js" defer></script><script src="/nts-settings.js" defer></script><script src="/document-forms.js" defer></script><script src="/invoices.js" defer></script><script src="/app.js" defer></script><link rel="stylesheet" href="/imports.css"><script src="/transaction-duplicates.js" defer></script><script src="/imports.js" defer></script><link rel="stylesheet" href="/receipt-links.css"><script src="/receipt-links.js" defer></script><link rel="stylesheet" href="/monthly.css"><script src="/card-cancellations.js" defer></script><script src="/invoice-vat.js" defer></script><script src="/monthly.js" defer></script><script src="/import-annotations.js" defer></script></head>
 <body>
 <!-- 탐색 메뉴와 실행 방식 안내: 이 화면은 로컬 장부를 사용하는 단일 작업 공간입니다. -->
 <aside class="sidebar">
@@ -102,6 +102,13 @@
 <article class="result-card"><h3>검토 필요</h3><strong id="results-vat-pending">—</strong><p>사업자 미조회·판단 보류 내역</p></article>
 </div>
 </section>
+<section class="results-section" aria-labelledby="results-invoice-vat-title">
+<h2 id="results-invoice-vat-title">매입 세금계산서 부가세 검토</h2>
+<p>위의 ‘사용 목적·업무 관련성 입력’에서 자료 종류를 ‘세금계산서’로 선택하고 입력한 뒤 ‘저장·재검토’를 누르세요. 기재된 세액으로 후보를 계산하며 국세청 카드 조회는 필요하지 않습니다. 카드와의 중복 공제 대조 전이므로 카드 소계와 합치지 않습니다.</p>
+<div class="results-grid results-tax"><article class="result-card"><h3>매입 원본 부가세 합계</h3><strong id="results-invoice-vat-total">—</strong></article><article class="result-card"><h3>매입 공제 후보 소계</h3><strong id="results-invoice-vat-candidate">—</strong><p>원화·집계 포함 행 기준 / 환급 확정액 아님</p></article><article class="result-card"><h3>매입 불공제 검토 세액</h3><strong id="results-invoice-vat-excluded">—</strong></article><article class="result-card"><h3>세금계산서 검토 필요</h3><strong id="results-invoice-vat-pending">—</strong></article></div>
+<p id="results-invoice-vat-summary" class="results-note" aria-live="polite"></p>
+<div class="table-scroll"><table><thead><tr><th>작성일</th><th>매출·매입</th><th>거래처</th><th>원본 부가세</th><th>공제 후보 세액</th><th>검토 결과</th><th>검토 사유</th><th>사용 목적</th><th>업무 관련성</th><th>적요</th><th>메모</th><th>중복 집계 상태</th><th>원본 위치</th></tr></thead><tbody id="results-invoice-vat-rows"></tbody></table></div><p id="results-invoice-vat-empty" class="import-empty">선택한 월의 세금계산서 내역이 없습니다.</p>
+</section>
 <section class="results-section" aria-labelledby="results-cancellation-title">
 <h2 id="results-cancellation-title">취소·환불 검토</h2>
 <p class="results-note">원승인번호·거래처·통화가 맞는 단일 원거래를 자동 연결합니다. 번호가 없거나 후보가 여러 개면 연결을 확인하세요. 부분 취소는 양쪽 부가세가 확인되고 금액이 맞는 경우만 조정하며, 세액 미확정·복수 취소는 검토 대상으로 남깁니다. 두 원본 행과 날짜는 보존하며, 다른 월의 연결은 신고기간 확인이 필요합니다.</p>
@@ -117,7 +124,7 @@
 <dialog id="annotations-dialog" aria-labelledby="annotations-title">
 <div class="dialog-heading"><div><h2 id="annotations-title">사용 목적·업무 관련성 입력</h2><p>원본 날짜·거래처·금액은 읽기 전용입니다. 적요는 입력·수정할 수 있으며 원본과 별도로 저장합니다.</p></div><button type="button" class="icon-button" id="annotations-close" aria-label="입력창 닫기">×</button></div>
 <div class="annotations-toolbar"><label>자료 종류 <select id="annotations-kind"><option value="">전체</option><option value="CARD_PDF">법인카드</option><option value="ACCOUNT_PDF">계좌 입출금</option><option value="TAX_INVOICE">세금계산서</option></select></label><span id="annotations-page"></span><button type="button" id="annotations-previous" class="button">이전</button><button type="button" id="annotations-next" class="button">다음</button></div>
-<p class="annotations-help">적요·사용 목적·업무 관련성·메모를 입력한 뒤 저장·재검토를 누르세요. 저장된 국세청 조회 결과로 카드를 재검토하며 새 조회는 하지 않습니다. 미조회 거래는 별도 국세청 조회가 필요할 수 있습니다. 세금계산서 공제 검토는 아직 연결 전입니다.</p>
+<p class="annotations-help">적요·사용 목적·업무 관련성·메모를 입력한 뒤 저장·재검토를 누르세요. 저장된 국세청 조회 결과로 카드를 재검토하며 새 조회는 하지 않습니다. 미조회 거래는 별도 국세청 조회가 필요할 수 있습니다. 매입 세금계산서는 기재자료와 저장한 용도로 재검토하며 카드 소계와 따로 표시합니다.</p>
 <div id="annotations-message" class="notice" role="status" hidden></div>
 <div class="table-scroll annotations-scroll"><table class="annotations-table"><thead><tr><th>거래일</th><th>자료 종류</th><th>거래처</th><th>원본 금액 </th><th>적요 </th><th>사용 목적</th><th>업무 관련성</th><th>사용자 메모</th><th>저장된 검토 결과</th><th>원본 위치</th></tr></thead><tbody id="annotations-rows"></tbody></table></div>
 <div class="annotations-footer"><span id="annotations-dirty">미저장 0건</span><span>금액은 변경하지 않습니다. 저장하면 월별 결과와 새 엑셀에 반영됩니다.</span><button type="button" id="annotations-save" class="button primary" disabled>저장·재검토</button></div>

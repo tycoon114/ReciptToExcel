@@ -140,6 +140,7 @@ final class ImportPdfParser {
         if (supply == null || vat == null) warnings.add("공급가액·세액 미확인");
         if (amount != null && supply != null && vat != null && supply + vat != amount) warnings.add("공급가액·부가세·총액 불일치");
         String correction = fields.getOrDefault("수정사유", "");
+        if(!correction.isBlank()&&!"해당없음".equals(compact(correction)))warnings.add("수정 세금계산서 확인 필요: "+correction);
         String original = fields.getOrDefault("원문서번호", "");
         if ("해당없음".equals(compact(original))) original = "";
         String warning = String.join(" / ", warnings);

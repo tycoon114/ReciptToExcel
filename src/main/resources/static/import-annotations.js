@@ -11,7 +11,7 @@ window.ImportAnnotationsEditor=(()=>{
     return documents.filter(source=>labels[source.file.kind]).flatMap(source=>{
       const taxes=new Map((source.analysis.cardReviews || []).map(tax=>[tax.page+"/"+tax.line+"/"+(tax.sheet || ""),tax]));
       return source.analysis.rows.filter(row=>row.date.startsWith(month+"-")).map(row=>({file:source.file,row,
-        value:source.annotations?.[row.annotationKey],duplicate:source.duplicateReviews?.[row.annotationKey],cancellation:source.cancellationReviews?.[row.annotationKey],tax:taxes.get(row.page+"/"+row.line+"/"+(row.sheet || ""))}));
+        invoiceTax:source.invoiceReviews?.[row.annotationKey],value:source.annotations?.[row.annotationKey],duplicate:source.duplicateReviews?.[row.annotationKey],cancellation:source.cancellationReviews?.[row.annotationKey],tax:taxes.get(row.page+"/"+row.line+"/"+(row.sheet || ""))}));
     }).sort((a,b)=>a.row.date.localeCompare(b.row.date)||a.file.name.localeCompare(b.file.name));
   }
   function values(item){return drafts.get(key(item)) || {purpose:item.value?.purpose || "",businessRelation:item.value?.businessRelation || "미확인",memo:item.value?.memo || "",description:item.value?.description ?? item.row.description ?? ""};}
@@ -58,9 +58,9 @@ window.ImportAnnotationsEditor=(()=>{
       selectCell(tr,item,"purpose",purposes);selectCell(tr,item,"businessRelation",relations);
       const td=document.createElement("td"),memo=document.createElement("textarea");memo.rows=2;memo.maxLength=2000;memo.value=values(item).memo;memo.disabled=saving;
       memo.setAttribute("aria-label",`${row.date} ${row.party} 메모`);memo.addEventListener("input",()=>changed(item,"memo",memo.value));td.append(memo);tr.append(td);
-      const review=item.tax?`${item.tax.review.label} · ${item.tax.displayReason || item.tax.review.reason}`:
+      const review=item.invoiceTax?`${item.invoiceTax.label} · ${item.invoiceTax.reason}`:item.tax?`${item.tax.review.label} · ${item.tax.displayReason || item.tax.review.reason}`:
         item.file.kind==="CARD_PDF"?"보완 후 재검토 · 과세유형 미조회 시 국세청 조회가 추가로 필요합니다.":
-        item.file.kind==="TAX_INVOICE"?"보완 정보 저장 가능 · 세금계산서 공제 검토 연결 준비 중":"보완 정보 저장 · 계좌 금액에서 부가세를 추가로 계산하지 않습니다.";
+        item.file.kind==="TAX_INVOICE"?"사용 목적·업무 관련성을 저장하면 매입 부가세를 재검토합니다.":"보완 정보 저장 · 계좌 금액에서 부가세를 추가로 계산하지 않습니다.";
       textCell(tr,(item.duplicate?item.duplicate.label+" · ":"")+(item.cancellation?item.cancellation.label+" · ":"")+review);textCell(tr,item.file.name+" · "+(row.sheet || row.page+"쪽")+" · "+row.line+"행");body.append(tr);
     }
     el("annotations-page").textContent=`${selected.length}건 · ${page+1}/${pages}페이지`;
@@ -88,7 +88,7 @@ window.ImportAnnotationsEditor=(()=>{
       const documents=await api("/api/imports/annotations",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({month,edits})});
       drafts.clear();rows=sourceRows(documents);
       window.dispatchEvent(new CustomEvent("annotations-saved",{detail:documents}));
-      el("annotations-message").textContent="보완 정보를 저장하고 카드 내역을 재검토했습니다. 월별 결과와 새로 생성하는 엑셀에 반영됩니다.";
+      el("annotations-message").textContent="보완 정보를 저장하고 카드·매입 세금계산서 부가세를 재검토했습니다. 월별 결과와 새로 생성하는 엑셀에 반영됩니다.";
       el("annotations-message").classList.remove("error");el("annotations-message").hidden=false;
     }catch(error){el("annotations-message").textContent=error.message;el("annotations-message").classList.add("error");el("annotations-message").hidden=false;}
     finally{saving=false;render();}
