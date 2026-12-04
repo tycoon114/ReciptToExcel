@@ -99,7 +99,7 @@ final class ImportWorkbook {
                                 cancellationDetails.add(new Object[]{row.date(),row.party(),row.amount(),row.vat(),cancellation.label(),
                                         original==null?"":original.date(),original==null?null:original.amount(),references.getOrDefault(cancellation.original(),""),
                                         originReview==null?null:originReview.baseVat(),cancellation.adjustmentVat(),originReview==null?null:originReview.heldVat(),
-                                        cancellation.crossMonth()?"다른 월 · 신고기간 확인":"",cancellation.reason(),file.name(),location(row)});
+                                        cancellation.crossMonth()?"다른 월 · 신고기간 확인":"",cancellation.reason(),file.name(),location(row),ImportCardCancellations.remaining(originReview,cancellation)});
                             }
                         }
                     }
@@ -164,9 +164,9 @@ final class ImportWorkbook {
                     new Object[]{"최종 납부 / 환급 예상액", "산정 전", "매출세액·매입 공제 검토·증빙 중복 제거 등을 반영한 최종 계산은 아직 제공하지 않습니다."},
                     new Object[]{"세금계산서", "요약 합산 제외", "카드와 중복 공제를 방지하기 위해 거래 연결·공제 검토 전에는 합산하지 않습니다."}));
             summary.add(new Object[]{"취소 조정 전 공제 후보 (원)",reviewed==0?null:beforeCancellation,"집계 대상 원거래의 공제 후보"});
-            summary.add(new Object[]{"전액 취소 조정 세액 (원)",cancellationAdjustment,"원거래 공제 후보를 취소 행에서 음수로 조정 · 사용액 중복 차감 없음"});
-            summary.add(new Object[]{"취소 검토 보류 후보 (원)",cancellationHeld,"부분 취소·연결 미확정·세액 모순과 관련된 원거래 후보를 소계에서 보류"});
-            summary.add(new Object[]{"취소·환불 검토 필요 (건)",cancellationPending,cancellationPending>0?"미연결 취소 등 미완료 건이 있어 잠정 소계입니다. 세무사 확인 필요":"전액 취소 조정은 환급 확정이나 세무 신고 완료를 뜻하지 않습니다."});
+            summary.add(new Object[]{"취소 조정 세액 (원)",cancellationAdjustment,"원거래 공제 후보를 취소 행에서 음수로 조정 · 사용액 중복 차감 없음"});
+            summary.add(new Object[]{"취소 검토 보류 후보 (원)",cancellationHeld,"취소 세액 미확인·연결 미확정·세액 모순·복수 취소와 관련된 원거래 후보를 소계에서 보류"});
+            summary.add(new Object[]{"취소·환불 검토 필요 (건)",cancellationPending,cancellationPending>0?"미연결 취소 등 미완료 건이 있어 잠정 소계입니다. 세무사 확인 필요":"취소 조정은 환급 확정이나 세무 신고 완료를 뜻하지 않습니다."});
             summary.add(new Object[]{"중복 집계 기준", "미결 새 후보 집계 보류", "통합내역·자료별 거래 시트·카드 부가세 합계는 집계 포함 행만 사용합니다. 보류·중복 제외 건은 중복검토 시트에서 확인하세요."});
             for (var entry : held.entrySet()) {
                 var h=entry.getValue(); String name=entry.getKey();
@@ -191,7 +191,7 @@ final class ImportWorkbook {
             write(book, "세금계산서", new String[]{"매출·매입", "작성일자", "거래처", "거래처 사업자번호", "문서 번호", "원문서 번호", "공급가액", "부가세", "합계금액", "품목·수정 사유", "추출 확인사항", "원본 파일", "페이지 / 시트", "자료 ID", "금액 검증", "금액 차이 (공급가액+부가세-합계)", "금액 검증 사유", "취소·수정 안내", "사용 목적", "업무 관련성", "사용자 메모", "보완 저장일시", "보완 후 검토", "원본 적요", "중복 검토", "집계 반영", "비교 대상", "중복 검토 사유", "중복 판단일시"}, invoices);
             write(book, "처리현황", new String[]{"원본 파일", "자료 종류", "분석 상태", "범위 내 추출 건수", "분석일시", "확인 페이지", "안내", "자료 ID"}, states);
             write(book,"중복검토",new String[]{"자료 종류","거래일","시각","거래처","거래금액","입금액","출금액","통화","원본 파일","원본 위치","중복 검토","집계 반영","비교 대상","중복 검토 사유","중복 판단일시"},duplicateDetails);
-            write(book,"취소환불 검토",new String[]{"취소일","거래처","취소금액","원본 취소 부가세","연결상태","원거래일","원사용액","원거래 위치","원거래 공제 후보","취소 조정 세액","원거래 검토 보류 후보","월간 검토","검토 사유","취소 원본 파일","취소 원본 위치"},cancellationDetails);
+            write(book,"취소환불 검토",new String[]{"취소일","거래처","취소금액","원본 취소 부가세","연결상태","원거래일","원사용액","원거래 위치","원거래 공제 후보","취소 조정 세액","원거래 검토 보류 후보","월간 검토","검토 사유","취소 원본 파일","취소 원본 위치","조정 후 남은 공제 후보"},cancellationDetails);
             book.write(out);
             return out.toByteArray();
         }

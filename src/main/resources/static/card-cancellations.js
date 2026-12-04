@@ -13,7 +13,7 @@ window.CardCancellationReview=(()=>{
   function needsReview(doc,row,tax){
     const item=review(doc,row);
     if(item?.needsReview)return true;
-    if(item && ["FULL_LINKED","ORIGINAL_LINKED"].includes(item.status) && item.effectiveVat!=null)return false;
+    if(item && ["FULL_LINKED","PARTIAL_LINKED","ORIGINAL_LINKED"].includes(item.status) && item.effectiveVat!=null)return false;
     return !tax || tax.review.code==="REVIEW";
   }
   const money=value=>value==null?"미확인":value.toLocaleString("ko-KR")+"원";
@@ -54,22 +54,22 @@ window.CardCancellationReview=(()=>{
       if(item.review.role==="CANCELLATION")pendingKeys.add(key(item.doc,item.row));else for(const id of item.review.candidates)pendingKeys.add(id);
     }
     const pending=pendingKeys.size;
-    el("results-cancellation-summary").textContent=`취소·환불 ${cancels.length}건 / 전액 취소 세액 조정 ${cancels.filter(item=>item.review.status==="FULL_LINKED").length}건 / 검토 필요 ${pending}건. `+
-      (pending?"미연결·부분 취소·세액 미확정 또는 다른 월 거래가 있어 세무사 검토가 필요한 잠정 소계입니다.":"사용액은 원본 음수 금액으로 한 번만 차감합니다. 공제 후보 소계는 환급 확정액이 아닙니다.");
+    el("results-cancellation-summary").textContent=`취소·환불 ${cancels.length}건 / 전액 취소 세액 조정 ${cancels.filter(item=>item.review.status==="FULL_LINKED").length}건 / 부분 취소 세액 조정 ${cancels.filter(item=>item.review.status==="PARTIAL_LINKED").length}건 / 검토 필요 ${pending}건. `+
+      (pending?"미연결·세액 미확정·복수 취소 또는 다른 월 거래가 있어 세무사 검토가 필요한 잠정 소계입니다.":"사용액은 원본 음수 금액으로 한 번만 차감합니다. 공제 후보 소계는 환급 확정액이 아닙니다.");
     const body=el("results-cancellation-rows");body.replaceChildren();
     for(const item of cancels.slice(0,200)){
       const tr=document.createElement("tr"),row=item.row,info=item.review,original=index.get(info.original);
       for(const value of [row.date,row.party,money(row.amount)+" / "+(row.currency || "통화 미확인"),info.label,
         original?`${original.row.date} / ${money(original.row.amount)} / ${original.doc.file.name}`:"연결 미확정",
-        money(info.adjustmentVat),info.reason,item.doc.file.name+" / "+(row.sheet || row.page+"쪽")+" / "+row.line+"행"]){
+        money(info.adjustmentVat),money(original?.review?.baseVat!=null&&info.adjustmentVat!=null?original.review.baseVat+info.adjustmentVat:null),info.reason,item.doc.file.name+" / "+(row.sheet || row.page+"쪽")+" / "+row.line+"행"]){
         const td=document.createElement("td");td.textContent=value;tr.append(td);
       }
       const actions=document.createElement("td"),select=document.createElement("select");
-      select.setAttribute("aria-label",row.date+" "+row.party+" 전액 취소 원거래");
-      const empty=document.createElement("option");empty.value="";empty.textContent="전액 취소 원거래 선택";select.append(empty);
+      select.setAttribute("aria-label",row.date+" "+row.party+" 취소 원거래");
+      const empty=document.createElement("option");empty.value="";empty.textContent="전액·부분 취소 원거래 선택";select.append(empty);
       for(const id of info.candidates){
         const candidate=index.get(id);
-        if(!candidate || candidate.row.amount!==-row.amount)continue;
+        if(!candidate || candidate.row.amount < -row.amount)continue;
         const option=document.createElement("option");option.value=id;
         option.textContent=`${candidate.row.date} ${candidate.row.time || ""} / ${money(candidate.row.amount)} / 승인 ${candidate.row.reference || "미기재"} / ${candidate.doc.file.name}`;
         select.append(option);

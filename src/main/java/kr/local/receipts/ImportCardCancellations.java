@@ -57,9 +57,31 @@ final class ImportCardCancellations {
         var review=review(document,row);
         if(review!=null) {
             if(review.needsReview())return true;
-            if(Set.of("FULL_LINKED","ORIGINAL_LINKED").contains(review.status()) && review.effectiveVat()!=null)return false;
+            if(Set.of("FULL_LINKED","PARTIAL_LINKED","ORIGINAL_LINKED").contains(review.status()) && review.effectiveVat()!=null)return false;
         }
         return tax==null || "REVIEW".equals(tax.review().code());
+    }
+    static Long remaining(Review original,Review cancellation) {
+        return original==null||original.baseVat()==null||cancellation.adjustmentVat()==null?null:
+                Long.valueOf(original.baseVat()+cancellation.adjustmentVat());
+    }
+    /** Partial adjustments use documented tax amounts, never a percentage of the refunded price. */
+    private static String partialProblem(ImportAnalysis.Transaction original,ImportAnalysis.Transaction cancel,Long candidate) {
+        if(cancel.amount()==null||cancel.amount()>=0||cancel.amount()==Long.MIN_VALUE||original.amount()<=-cancel.amount())
+            return "부분 취소금액은 원거래보다 작아야 합니다. 원본 금액과 취소 구분을 확인하세요.";
+        if(original.vat()==null||cancel.vat()==null)return "원거래 또는 부분 취소의 부가세가 미기재입니다. 취소금액으로 세액을 추정하지 않습니다.";
+        long before=original.vat(),cancelled=cancel.vat();
+        if(before<0||cancelled>0||cancelled< -before||before>original.amount()||cancelled<cancel.amount()
+                ||before+cancelled>original.amount()+cancel.amount())
+            return "부분 취소 세액의 부호·한도 또는 남은 금액과 세액이 맞지 않습니다. 원본을 확인하세요.";
+        for(var row:List.of(original,cancel))if(row.supply()!=null&& !"MATCH".equals(ImportAmountValidation.evaluate(row).code()))
+            return "원거래 또는 부분 취소의 공급가액 + 부가세가 합계금액과 맞지 않습니다.";
+        if(original.supply()!=null&&original.supply()<0||cancel.supply()!=null&&cancel.supply()>0
+                ||original.supply()!=null&&cancel.supply()!=null&&cancel.supply()< -original.supply())
+            return "부분 취소 공급가액의 부호 또는 원거래 한도를 확인하세요.";
+        if(candidate==null)return "원거래의 부가세 공제 검토가 미완료입니다. 과세유형·사용 목적·업무 관련성을 확인하세요.";
+        if(candidate!=0&&!candidate.equals(original.vat()))return "원거래 공제 후보와 원본 세액이 달라 부분 취소 공제 조정은 별도 검토가 필요합니다.";
+        return "";
     }
     private static String normal(String value) { return Normalizer.normalize(Objects.toString(value,""),Normalizer.Form.NFKC).replaceAll("\\s+","").toLowerCase(Locale.ROOT); }
     private static String reference(String value) {
@@ -81,7 +103,7 @@ final class ImportCardCancellations {
     }
     List<ImportAnalysis.Document> apply(List<ImportAnalysis.Document> documents) throws IOException {
         var state=read();
-        var byReference=new HashMap<String,List<Item>>();var byAmount=new HashMap<String,List<Item>>();
+        var byReference=new HashMap<String,List<Item>>();var byAmount=new HashMap<String,List<Item>>();var byGroup=new HashMap<String,List<Item>>();
         var cancels=new ArrayList<Item>();var material=new StringBuilder();
         for(var document:documents)if(document.file().kind()==ImportFiles.Kind.CARD_PDF) {
           var byRow=new HashMap<String,ImportAnalysis.CardReview>();
@@ -93,6 +115,7 @@ final class ImportCardCancellations {
             if(row.amount()==null || row.amount()<=0 || group(row)==null)continue;
             String ref=reference(row.reference());if(!ref.isEmpty())byReference.computeIfAbsent(group(row)+"/"+ref,k->new ArrayList<>()).add(item);
             byAmount.computeIfAbsent(group(row)+"/"+row.amount(),k->new ArrayList<>()).add(item);
+            byGroup.computeIfAbsent(group(row),k->new ArrayList<>()).add(item);
           }
         }
         for(var entry:new TreeMap<>(state.decisions()).entrySet())material.append('/').append(entry.getKey()).append(':').append(entry.getValue().revision());
@@ -105,6 +128,8 @@ final class ImportCardCancellations {
             if(row.amount()!=null && row.amount()<0 && row.amount()!=Long.MIN_VALUE && group(row)!=null) {
                 var pool=ref.isEmpty()?byAmount.getOrDefault(group(row)+"/"+(-row.amount()),List.of())
                         :byReference.getOrDefault(group(row)+"/"+ref,List.of());
+                // No reference: larger same-merchant purchases are candidates only, requiring manual confirmation.
+                if(ref.isEmpty()&&pool.isEmpty())pool=byGroup.getOrDefault(group(row),List.of());
                 found=pool.stream().filter(item->earlier(item.row(),row) && item.row().amount()>=-row.amount()).toList();
             }
             candidates.put(cancel.key(),found);
@@ -122,12 +147,12 @@ final class ImportCardCancellations {
             if(original==null) {
                 status=found.isEmpty()?"UNMATCHED":found.size()>1?"AMBIGUOUS":"NEEDS_LINK";
                 label=found.isEmpty()?"검토 필요 · 원거래 미확인":"검토 필요 · 원거래 연결 확인";
-                reason=found.isEmpty()?"원거래를 찾지 못했습니다. 다른 달의 원본·원승인번호와 부분 취소 여부를 확인하세요.":"원승인번호가 없거나 비교 가능한 원거래가 여러 건입니다. 전액 취소의 원거래를 선택해 연결을 확인하세요.";
+                reason=found.isEmpty()?"원거래를 찾지 못했습니다. 다른 달의 원본·원승인번호와 부분 취소 여부를 확인하세요.":"원승인번호가 없거나 비교 가능한 원거래가 여러 건입니다. 전액·부분 취소의 원거래를 선택해 연결을 확인하세요.";
                 if(state.decisions().containsKey(cancel.key()) && "REVIEW".equals(state.decisions().get(cancel.key()).action()))reason="사용자가 연결을 해제했습니다. 원거래를 다시 확인하세요.";
                 if(found.size()==1 && row.amount()!=null && found.get(0).row().amount()!=-row.amount()) {
-                    status="PARTIAL";label="검토 필요 · 부분 취소";reason="원거래보다 취소금액이 적습니다. 부분 취소는 이번 자동 세액 조정 대상이 아닙니다.";
+                    status="PARTIAL";label="검토 필요 · 부분 취소";reason="원거래보다 취소금액이 적습니다. 원거래 연결을 확인한 뒤 양쪽 부가세가 확인되는 경우에만 조정합니다.";
                 }
-                if(Objects.toString(row.type(),"").contains("부분")) {
+                if(!found.isEmpty() && Objects.toString(row.type(),"").contains("부분")) {
                     status="PARTIAL";label="검토 필요 · 부분 취소";reason="부분 취소로 기재된 내역입니다. 원거래와 취소 세액을 확인해야 합니다.";
                 }
             } else {
@@ -136,7 +161,15 @@ final class ImportCardCancellations {
                 if(related.get(original.key()).size()>1) {
                     status="CONFLICT";label="검토 필요 · 복수 취소";reason="같은 원거래에 여러 취소가 연결되거나 연결 후보로 남았습니다. 전액·부분 취소 중복 여부를 확인하세요.";
                 } else if(Objects.toString(row.type(),"").contains("부분") || row.amount()==null || original.row().amount()!=-row.amount()) {
-                    status="PARTIAL";label="검토 필요 · 부분 취소";reason="부분 취소는 취소 세액을 별도로 확인해야 하므로 자동 조정하지 않습니다.";
+                    String problem=partialProblem(original.row(),row,originalVat);
+                    if(!problem.isEmpty()) {
+                        status="PARTIAL";label="부분 취소 연결 · 검토 필요";reason=problem;
+                    } else {
+                        status="PARTIAL_LINKED";label="부분 취소 연결";
+                        adjustment=originalVat==0?Long.valueOf(0):row.vat();effective=adjustment;needsReview=cross;
+                        reason="원거래와 부분 취소의 기재 세액을 확인해 취소 행에 조정했습니다. 원본 두 행과 금액은 유지합니다. 남은 공제 후보: "+(originalVat+adjustment)+"원.";
+                        if(originalVat==0)reason+=" 원거래가 불공제 또는 세액 없음으로 판단되어 공제 조정은 0원입니다.";
+                    }
                 } else if(originalVat==null || row.vat()!=null && original.row().vat()!=null && row.vat().longValue()!=-original.row().vat()
                         || row.supply()!=null && original.row().supply()!=null && row.supply().longValue()!=-original.row().supply()) {
                     status="FULL_VAT_REVIEW";label="전액 취소 연결 · 세액 검토 필요";reason="원거래의 공제 검토가 미완료이거나 취소 공급가액·세액이 원거래와 맞지 않습니다. 자동 세액 조정은 보류합니다.";
@@ -151,11 +184,11 @@ final class ImportCardCancellations {
             reviews.put(cancel.key(),new Review(status,label,"CANCELLATION",originalKey,found.stream().map(Item::key).toList(),0L,
                     adjustment,0L,effective,needsReview,cross,reason,version));
             for(var affected:original==null?found:List.of(original)) {
-                Long base=base(affected.row(),tax(affected));boolean linked="FULL_LINKED".equals(status);
-                String originalLabel=linked?"원거래 · 전액 취소 연결":"원거래 · 취소 조정 검토 필요";
+                Long base=base(affected.row(),tax(affected));boolean linked=Set.of("FULL_LINKED","PARTIAL_LINKED").contains(status);
+                String originalLabel=linked?("PARTIAL_LINKED".equals(status)?"원거래 · 부분 취소 연결":"원거래 · 전액 취소 연결"):"원거래 · 취소 조정 검토 필요";
                 reviews.put(affected.key(),new Review(linked?"ORIGINAL_LINKED":"ORIGINAL_REVIEW",originalLabel,"ORIGINAL",affected.key(),
                         related.get(affected.key()).stream().map(Item::key).toList(),base,0L,linked?Long.valueOf(0):base,
-                        linked?base:null,!linked||cross,cross,linked?reason:"연결 미확정·부분 취소·세액 모순으로 원거래 공제 후보를 소계에서 보류했습니다. "+reason,version));
+                        linked?base:null,!linked||cross,cross,linked?reason:"연결 미확정·세액 미확인·모순으로 원거래 공제 후보를 소계에서 보류했습니다. "+reason,version));
             }
         }
         var output=new ArrayList<ImportAnalysis.Document>();
@@ -175,9 +208,9 @@ final class ImportCardCancellations {
             throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.CONFLICT,"취소 연결 결과가 변경되었습니다. 월별 결과를 새로 불러와 주세요.");
         if("LINK".equals(request.action())) {
             var original=items.get(request.original());
-            if(original==null || !current.candidates().contains(request.original()) || Objects.toString(item.row().type(),"").contains("부분") || item.row().amount()==null
-                    || item.row().amount()==Long.MIN_VALUE || original.row().amount().longValue()!=-item.row().amount())
-                throw ReceiptService.bad("금액이 같은 전액 취소 원거래를 선택해 주세요. 부분 취소는 검토 대상으로 남깁니다.");
+            if(original==null || !current.candidates().contains(request.original()) || item.row().amount()==null || item.row().amount()>=0
+                    || item.row().amount()==Long.MIN_VALUE || original.row().amount()==null || original.row().amount() < -item.row().amount())
+                throw ReceiptService.bad("취소금액 이상인 연결 후보 원거래를 선택해 주세요. 세액 검증은 연결 후 별도로 수행합니다.");
         }
         var state=read();var values=new LinkedHashMap<>(state.decisions());var history=new ArrayList<>(state.history());
         var value=new Decision("LINK".equals(request.action())?request.original():"",request.action(),Instant.now().toString(),UUID.randomUUID().toString());
