@@ -279,7 +279,7 @@ public class WindowsOcr {
                                     "-File",
                                     script.toString(),
                                     "-ImagePath",
-                                    image.toAbsolutePath().toString(),
+                                    image.toAbsolutePath().normalize().toString(),
                                     "-OutputPath",
                                     output.toString())
                             .redirectErrorStream(true)

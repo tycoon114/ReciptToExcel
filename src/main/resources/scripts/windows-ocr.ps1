@@ -3,6 +3,9 @@
 param([Parameter(Mandatory=$true)][string]$ImagePath, [Parameter(Mandatory=$true)][string]$OutputPath)
 $ErrorActionPreference = 'Stop'
 try {
+    # WinRT StorageFile rejects absolute paths that still contain . or .. segments.
+    $ImagePath = [System.IO.Path]::GetFullPath($ImagePath)
+    $stage = 'Initialize Windows OCR'
     # WinRT의 저장소·이미지·OCR 비동기 형식을 PowerShell에서 사용할 수 있게 불러옵니다.
     Add-Type -AssemblyName System.Runtime.WindowsRuntime
     [Windows.Storage.StorageFile, Windows.Storage, ContentType=WindowsRuntime] | Out-Null
@@ -29,11 +32,16 @@ try {
     if ($null -eq $engine) { $engine = [Windows.Media.Ocr.OcrEngine]::TryCreateFromUserProfileLanguages() }
     if ($null -eq $engine) { $engine = [Windows.Media.Ocr.OcrEngine]::TryCreateFromLanguage([Windows.Globalization.Language]::new($languages[0])) }
     # 파일 스트림과 비트맵은 finally에서 해제하여 이후 회전·재등록 때 파일 잠금이 남지 않게 합니다.
+    $stage = 'Open image file'
     $file = Await-WinRt ([Windows.Storage.StorageFile]::GetFileFromPathAsync($ImagePath)) ([Windows.Storage.StorageFile])
+    $stage = 'Open image stream'
     $stream = Await-WinRt ($file.OpenAsync([Windows.Storage.FileAccessMode]::Read)) ([Windows.Storage.Streams.IRandomAccessStream])
     try {
+        $stage = 'Decode image'
         $decoder = Await-WinRt ([Windows.Graphics.Imaging.BitmapDecoder]::CreateAsync($stream)) ([Windows.Graphics.Imaging.BitmapDecoder])
+        $stage = 'Load bitmap'
         $bitmap = Await-WinRt ($decoder.GetSoftwareBitmapAsync()) ([Windows.Graphics.Imaging.SoftwareBitmap])
+        $stage = 'Recognize text'
         try { $result = Await-WinRt ($engine.RecognizeAsync($bitmap)) ([Windows.Media.Ocr.OcrResult]) }
         finally { $bitmap.Dispose() }
         # OCR가 항목 열과 금액 열을 따로 반환할 수 있으므로 원래 행 순서만 믿지 않습니다.
@@ -69,7 +77,10 @@ try {
         $text = $rows -join "`n"
         $payload = @{text=$text; rows=@($rowBoxes.ToArray()); language=$engine.RecognizerLanguage.LanguageTag; languages=$languages; error=''}
     } finally { $stream.Dispose() }
-} catch { $payload = @{text=''; language=''; error=$_.Exception.Message} }
+} catch {
+    $cause = $_.Exception.GetBaseException()
+    $payload = @{text=''; language=''; error=($stage + ': ' + $cause.Message)}
+}
 # 성공·실패 모두 JSON으로 기록하므로 Java가 프로세스 출력의 표시 언어나 문자 인코딩에 의존하지 않습니다.
 $json = ConvertTo-Json -InputObject $payload -Compress -Depth 5
 [System.IO.File]::WriteAllText($OutputPath, $json, [System.Text.UTF8Encoding]::new($false))

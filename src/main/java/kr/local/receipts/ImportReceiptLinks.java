@@ -36,7 +36,7 @@ public class ImportReceiptLinks {
     public ImportReceiptLinks(ImportFiles files,ImportAnalysis analysis,ReceiptAnalyzer analyzer,ObjectMapper json,
             @Value("${app.data-dir}") String data) throws IOException {
         this.files=files;this.analysis=analysis;this.analyzer=analyzer;this.json=json;
-        root=Path.of(data).resolve("import-receipt-links");Files.createDirectories(root);
+        root=Path.of(data).resolve("import-receipt-links").toAbsolutePath().normalize();Files.createDirectories(root);
     }
     static String member(ImportAnalysis.Document doc,ImportAnalysis.Transaction row) {
         return doc.file().id()+"/"+row.annotationKey();
