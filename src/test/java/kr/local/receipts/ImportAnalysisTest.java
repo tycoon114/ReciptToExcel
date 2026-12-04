@@ -36,7 +36,11 @@ class ImportAnalysisTest {
         var invoices = service.analyze(invoice.id());
         assertEquals("READY", cards.status(), cards.issues().toString());
         assertEquals("READY", banks.status(), banks.issues().toString());
-        assertEquals("READY", invoices.status(), invoices.issues().toString());
+        assertEquals("REVIEW", invoices.status(), invoices.issues().toString());
+        assertEquals(1, invoices.issues().size());
+        assertEquals(6, invoices.issues().get(0).page());
+        assertTrue(invoices.issues().get(0).message().contains("수정 세금계산서 확인 필요"));
+        assertTrue(invoices.issues().get(0).message().contains("계약 해제"));
         assertEquals(8, cards.rows().size()); assertEquals(13, banks.rows().size()); assertEquals(6, invoices.rows().size());
         assertEquals(281000L, cards.rows().stream().mapToLong(ImportAnalysis.Transaction::amount).sum());
         assertEquals(5545L, cards.rows().get(0).vat()); assertEquals("샘플식당", cards.rows().get(0).party());
