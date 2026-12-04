@@ -241,7 +241,7 @@ window.ImportHome=(()=>{
     });
   }
   function init(){
-    for(const name of ["transaction-duplicates-changed","annotations-saved"])
+    for(const name of ["transaction-duplicates-changed","annotations-saved","card-cancellations-changed"])
       window.addEventListener(name,event=>{
         ++loadRevision;analysisDocuments=event.detail;analyses=new Map(event.detail.map(doc=>[doc.file.id,doc.analysis]));render();
         window.dispatchEvent(new CustomEvent("imports-analysis-changed",{detail:analysisDocuments}));

@@ -28,16 +28,24 @@ final class ImportWorkbook {
             var states = new ArrayList<Object[]>();
             var combined = new ArrayList<Object[]>();
             var vatDetails = new ArrayList<Object[]>();
+            var cancellationDetails = new ArrayList<Object[]>();
+            var pendingCancellationLinks = new HashSet<String>();
+            long beforeCancellation = 0, cancellationAdjustment = 0, cancellationHeld = 0, cancellationPending = 0;
             var duplicateDetails = new ArrayList<Object[]>();
             var held = new LinkedHashMap<String,long[]>();
             var references = new HashMap<String,String>();
+            var sourceRows = new HashMap<String,ImportAnalysis.Transaction>();
+            var cancellationByMember = new HashMap<String,ImportCardCancellations.Review>();
+            for(var doc:documents)for(var entry:doc.cancellationReviews().entrySet())cancellationByMember.put(doc.file().id()+"/"+entry.getKey(),entry.getValue());
             // A coarse group may also contain different-time transactions which were never comparison targets.
             var comparisonTargets = new HashSet<String>();
             for (var doc : documents) for (var review : doc.duplicateReviews().values())
                 if (!"PRIMARY".equals(review.status())) comparisonTargets.add(review.representative());
-            for (var doc : documents) for (var row : doc.analysis().rows())
+            for (var doc : documents) for (var row : doc.analysis().rows()) {
+                sourceRows.put(ImportCardCancellations.member(doc,row),row);
                 references.put(ImportTransactionDuplicates.member(doc.file().id(),row.annotationKey()),
                         doc.file().name()+" · "+location(row)+" · "+row.line()+"행");
+            }
             long cardCount = 0, vatTotal = 0, candidateTotal = 0, excludedTotal = 0;
             long missingVat = 0, unknownCurrency = 0, pending = 0, tested = 0, live = 0, reviewed = 0;
             for (var document : documents) {
@@ -71,6 +79,26 @@ final class ImportWorkbook {
                         if(file.kind()!=ImportFiles.Kind.ACCOUNT_PDF && row.amount()==null)values[4]++;
                         values[5]+=row.vat()==null?0:row.vat();
                     }
+                    var cancellation = ImportCardCancellations.review(document,row);
+                    var cancellationCells = cancellationCells(document,row,cardTax,references);
+                    if(file.kind()==ImportFiles.Kind.CARD_PDF) {
+                        tax[4]=ImportCardCancellations.effective(document,row,cardTax);
+                        if(cancellation!=null) {
+                            tax[3]=cancellation.label();tax[5]=cancellation.reason();
+                            if(cardTax!=null && "ORIGINAL".equals(cancellation.role()))tax[5]+=" 원거래 검토: "+cardTax.displayReason();
+                            if(aggregate && cancellation.needsReview()) {
+                                if("CANCELLATION".equals(cancellation.role()))pendingCancellationLinks.add(ImportCardCancellations.member(document,row));
+                                else pendingCancellationLinks.addAll(cancellation.candidates());
+                            }
+                            if(aggregate && "CANCELLATION".equals(cancellation.role())) {
+                                var original=sourceRows.get(cancellation.original());var originReview=cancellationByMember.get(cancellation.original());
+                                cancellationDetails.add(new Object[]{row.date(),row.party(),row.amount(),row.vat(),cancellation.label(),
+                                        original==null?"":original.date(),original==null?null:original.amount(),references.getOrDefault(cancellation.original(),""),
+                                        originReview==null?null:originReview.baseVat(),cancellation.adjustmentVat(),originReview==null?null:originReview.heldVat(),
+                                        cancellation.crossMonth()?"다른 월 · 신고기간 확인":"",cancellation.reason(),file.name(),location(row)});
+                            }
+                        }
+                    }
                     if (!aggregate) tax[4] = null;
                     if (aggregate && file.kind() == ImportFiles.Kind.CARD_PDF) {
                         cardCount++;
@@ -78,24 +106,30 @@ final class ImportWorkbook {
                         if (!krw) unknownCurrency++;
                         else if (row.vat() == null) missingVat++;
                         else vatTotal += row.vat();
-                        if (cardTax == null) pending++;
-                        else {
+                        if(krw) {
+                            Long base=cancellation==null?ImportCardCancellations.base(row,cardTax):cancellation.baseVat();
+                            beforeCancellation+=base==null?0:base;
+                            cancellationAdjustment+=cancellation==null || cancellation.adjustmentVat()==null?0:cancellation.adjustmentVat();
+                            cancellationHeld+=cancellation==null || cancellation.heldVat()==null?0:cancellation.heldVat();
+                            Long effective=ImportCardCancellations.effective(document,row,cardTax);
+                            candidateTotal+=effective==null?0:effective;
+                        }
+                        if(ImportCardCancellations.needsReview(document,row,cardTax))pending++;
+                        if (cardTax != null) {
                             reviewed++;
                             if ("TEST".equals(cardTax.mode())) tested++; else if ("LIVE".equals(cardTax.mode())) live++;
-                            if (krw && cardTax.candidateVat() != null) candidateTotal += cardTax.candidateVat();
                             if (krw && "NON_DEDUCTIBLE".equals(cardTax.review().code()) && row.vat() != null)
                                 excludedTotal += row.vat();
-                            if ("REVIEW".equals(cardTax.review().code())) pending++;
                         }
                         vatDetails.add(append(new Object[]{row.date(), row.party(), row.businessNumber(), tax[0], row.amount(),
-                                row.vat(), tax[4], tax[3], tax[5], tax[1], row.currency(), file.name(), location(row)}, supplement));
+                                row.vat(), tax[4], tax[3], tax[5], tax[1], row.currency(), file.name(), location(row)}, append(supplement,cancellationCells)));
                     }
                     if (aggregate) combined.add(append(new Object[]{row.date(), label(file.kind()), row.party(), row.amount(), row.supply(), row.vat(),
                             row.deposit(), row.withdrawal(), row.balance(), row.type(), row.reference(), row.originalReference(),
-                            row.businessNumber(), row.time(), row.currency(), effectiveDescription, row.warning(), file.name(), location(row), file.id()}, append(append(tax, amountCells(row, file.kind())), supplement)));
+                            row.businessNumber(), row.time(), row.currency(), effectiveDescription, row.warning(), file.name(), location(row), file.id()}, append(append(append(tax, amountCells(row, file.kind())), supplement), cancellationCells)));
                     if (aggregate && file.kind() == ImportFiles.Kind.CARD_PDF) cards.add(append(new Object[]{row.date(), row.time(), row.type(),
                             row.party(), row.businessNumber(), row.reference(), row.originalReference(), row.amount(), row.supply(), row.vat(),
-                            row.currency(), effectiveDescription, row.warning(), file.name(), location(row), row.line(), file.id()}, append(append(append(tax, amountCells(row, file.kind())), supplement), duplicateCells)));
+                            row.currency(), effectiveDescription, row.warning(), file.name(), location(row), row.line(), file.id()}, append(append(append(append(tax, amountCells(row, file.kind())), supplement), duplicateCells), cancellationCells)));
                     if (aggregate && file.kind() == ImportFiles.Kind.ACCOUNT_PDF) accounts.add(append(new Object[]{row.date(), row.time(), row.party(),
                             row.deposit(), row.withdrawal(), row.balance(), row.currency(), effectiveDescription, row.warning(), file.name(), location(row), row.line(), file.id()}, append(supplement, duplicateCells)));
                     if (aggregate && file.kind() == ImportFiles.Kind.TAX_INVOICE) invoices.add(append(new Object[]{row.type(), row.date(), row.party(),
@@ -103,21 +137,26 @@ final class ImportWorkbook {
                             row.warning(), file.name(), location(row), file.id()}, append(append(amountCells(row, file.kind()), supplement), duplicateCells)));
                 }
             }
+            cancellationPending=pendingCancellationLinks.size();
             combined.sort(Comparator.comparing((Object[] row) -> row[0].toString().isEmpty() ? "9999-99-99" : row[0].toString())
                     .thenComparing(row -> row[1].toString()).thenComparing(row -> row[17].toString()));
-            write(book, "통합내역", new String[]{"거래일 / 작성일", "자료 종류", "거래처", "총액 / 이용금액", "공급가액", "부가세", "계좌 입금액", "계좌 출금액", "계좌 잔액", "거래 구분", "승인 / 문서번호", "원승인 / 원문서번호", "거래처 사업자번호", "시각", "통화", "적요 / 품목", "추출 확인사항", "원본 파일", "원본 위치", "자료 ID", "과세유형", "조회구분", "조회일시", "부가세 검토", "공제 후보 세액", "검토 사유", "검토 규칙버전", "금액 검증", "금액 차이 (공급가액+부가세-합계)", "금액 검증 사유", "취소·수정 안내", "사용 목적", "업무 관련성", "사용자 메모", "보완 저장일시", "보완 후 검토", "원본 적요"}, combined);
+            write(book, "통합내역", new String[]{"거래일 / 작성일", "자료 종류", "거래처", "총액 / 이용금액", "공급가액", "부가세", "계좌 입금액", "계좌 출금액", "계좌 잔액", "거래 구분", "승인 / 문서번호", "원승인 / 원문서번호", "거래처 사업자번호", "시각", "통화", "적요 / 품목", "추출 확인사항", "원본 파일", "원본 위치", "자료 ID", "과세유형", "조회구분", "조회일시", "부가세 검토", "공제 후보 세액", "검토 사유", "검토 규칙버전", "금액 검증", "금액 차이 (공급가액+부가세-합계)", "금액 검증 사유", "취소·수정 안내", "사용 목적", "업무 관련성", "사용자 메모", "보완 저장일시", "보완 후 검토", "원본 적요", "조정 전 공제 후보", "취소 조정 세액", "검토 보류 후보", "취소 연결 상태", "연결 원본 위치", "취소 검토 사유"}, combined);
             var summary = new ArrayList<Object[]>(List.of(
                     new Object[]{"조회 범위", month.isEmpty() ? "등록 자료 전체" : month, "거래일 기준 · 카드 내역만 집계"},
                     new Object[]{"조회 출처", "테스트 " + tested + "건 / 실제 " + live + "건", tested > 0 ? "테스트 응답 포함 · 실제 신고·제출용 금액이 아닙니다." : "실제 조회 여부와 검토 사유를 거래별로 확인하세요."},
                     new Object[]{"카드 거래", cardCount, "월 범위 내 등록 카드 내역 건수"},
                     new Object[]{"카드 부가세 합계 (원)", cardCount == 0 || cardCount == unknownCurrency + missingVat ? null : vatTotal, "원화로 확인된 원본 기재 세액 · 취소·검토 필요 포함"},
-                    new Object[]{"공제 후보 세액 (원)", reviewed == 0 ? null : candidateTotal, "현재 카드 검토 규칙의 공제 후보 합계 · 최종 환급액 아님"},
+                    new Object[]{"공제 후보 세액 (원)", reviewed == 0 ? null : candidateTotal, "취소 조정 후·검토 보류 제외 카드 공제 후보 소계 · 최종 환급액 아님"},
                     new Object[]{"불공제 분류 세액 (원)", reviewed == 0 ? null : excludedTotal, "불공제로 분류된 원화 카드 세액 · 최종 판단은 검토 필요"},
                     new Object[]{"검토 필요 / 미조회 (건)", pending, "세액·사업자번호·용도 등 추가 확인 대상"},
                     new Object[]{"원화 세액 미기재 (건)", missingVat, "부가세 합계에 포함되지 않음 · 0원과 구분"},
                     new Object[]{"원화 미확인 (건)", unknownCurrency, "금액 집계 제외 · 통화 확인 필요"},
                     new Object[]{"최종 납부 / 환급 예상액", "산정 전", "매출세액·매입 공제 검토·증빙 중복 제거 등을 반영한 최종 계산은 아직 제공하지 않습니다."},
                     new Object[]{"세금계산서", "요약 합산 제외", "카드와 중복 공제를 방지하기 위해 거래 연결·공제 검토 전에는 합산하지 않습니다."}));
+            summary.add(new Object[]{"취소 조정 전 공제 후보 (원)",reviewed==0?null:beforeCancellation,"집계 대상 원거래의 공제 후보"});
+            summary.add(new Object[]{"전액 취소 조정 세액 (원)",cancellationAdjustment,"원거래 공제 후보를 취소 행에서 음수로 조정 · 사용액 중복 차감 없음"});
+            summary.add(new Object[]{"취소 검토 보류 후보 (원)",cancellationHeld,"부분 취소·연결 미확정·세액 모순과 관련된 원거래 후보를 소계에서 보류"});
+            summary.add(new Object[]{"취소·환불 검토 필요 (건)",cancellationPending,cancellationPending>0?"미연결 취소 등 미완료 건이 있어 잠정 소계입니다. 세무사 확인 필요":"전액 취소 조정은 환급 확정이나 세무 신고 완료를 뜻하지 않습니다."});
             summary.add(new Object[]{"중복 집계 기준", "미결 새 후보 집계 보류", "통합내역·자료별 거래 시트·카드 부가세 합계는 집계 포함 행만 사용합니다. 보류·중복 제외 건은 중복검토 시트에서 확인하세요."});
             for (var entry : held.entrySet()) {
                 var h=entry.getValue(); String name=entry.getKey();
@@ -132,16 +171,17 @@ final class ImportWorkbook {
             summary.addAll(registrationRows(documents, month));
             write(book, "부가세 요약", new String[]{"항목", "금액 / 건수", "산정 범위 / 안내"}, summary);
             vatDetails.sort(Comparator.comparing(row -> Objects.toString(row[0], "")));
-            write(book, "카드 부가세 검토", new String[]{"거래일", "거래처", "사업자번호", "과세유형", "이용금액", "원본 부가세", "공제 후보 세액", "부가세 검토", "검토 사유", "조회구분", "통화", "원본 파일", "원본 위치", "사용 목적", "업무 관련성", "사용자 메모", "보완 저장일시", "보완 후 검토", "원본 적요"}, vatDetails);
+            write(book, "카드 부가세 검토", new String[]{"거래일", "거래처", "사업자번호", "과세유형", "이용금액", "원본 부가세", "공제 후보 세액", "부가세 검토", "검토 사유", "조회구분", "통화", "원본 파일", "원본 위치", "사용 목적", "업무 관련성", "사용자 메모", "보완 저장일시", "보완 후 검토", "원본 적요", "조정 전 공제 후보", "취소 조정 세액", "검토 보류 후보", "취소 연결 상태", "연결 원본 위치", "취소 검토 사유"}, vatDetails);
             book.setSheetOrder("부가세 요약", 0);
             book.setSheetOrder("카드 부가세 검토", 1);
             book.setSheetOrder("통합내역", 2);
             book.setActiveSheet(0); book.setSelectedTab(0);
-            write(book, "카드내역", new String[]{"사용일자", "시각", "구분", "가맹점", "거래처 사업자번호", "승인번호", "원승인번호", "이용금액", "공급가액", "부가세", "통화", "적요", "추출 확인사항", "원본 파일", "페이지 / 시트", "원본 행", "자료 ID", "과세유형", "조회구분", "조회일시", "부가세 검토", "공제 후보 세액", "검토 사유", "검토 규칙버전", "금액 검증", "금액 차이 (공급가액+부가세-합계)", "금액 검증 사유", "취소·수정 안내", "사용 목적", "업무 관련성", "사용자 메모", "보완 저장일시", "보완 후 검토", "원본 적요", "중복 검토", "집계 반영", "비교 대상", "중복 검토 사유", "중복 판단일시"}, cards);
+            write(book, "카드내역", new String[]{"사용일자", "시각", "구분", "가맹점", "거래처 사업자번호", "승인번호", "원승인번호", "이용금액", "공급가액", "부가세", "통화", "적요", "추출 확인사항", "원본 파일", "페이지 / 시트", "원본 행", "자료 ID", "과세유형", "조회구분", "조회일시", "부가세 검토", "공제 후보 세액", "검토 사유", "검토 규칙버전", "금액 검증", "금액 차이 (공급가액+부가세-합계)", "금액 검증 사유", "취소·수정 안내", "사용 목적", "업무 관련성", "사용자 메모", "보완 저장일시", "보완 후 검토", "원본 적요", "중복 검토", "집계 반영", "비교 대상", "중복 검토 사유", "중복 판단일시", "조정 전 공제 후보", "취소 조정 세액", "검토 보류 후보", "취소 연결 상태", "연결 원본 위치", "취소 검토 사유"}, cards);
             write(book, "계좌입출금", new String[]{"거래일자", "시각", "거래 상대방", "입금액", "출금액", "거래 후 잔액", "통화", "적요", "추출 확인사항", "원본 파일", "페이지 / 시트", "원본 행", "자료 ID", "사용 목적", "업무 관련성", "사용자 메모", "보완 저장일시", "보완 후 검토", "원본 적요", "중복 검토", "집계 반영", "비교 대상", "중복 검토 사유", "중복 판단일시"}, accounts);
             write(book, "세금계산서", new String[]{"매출·매입", "작성일자", "거래처", "거래처 사업자번호", "문서 번호", "원문서 번호", "공급가액", "부가세", "합계금액", "품목·수정 사유", "추출 확인사항", "원본 파일", "페이지 / 시트", "자료 ID", "금액 검증", "금액 차이 (공급가액+부가세-합계)", "금액 검증 사유", "취소·수정 안내", "사용 목적", "업무 관련성", "사용자 메모", "보완 저장일시", "보완 후 검토", "원본 적요", "중복 검토", "집계 반영", "비교 대상", "중복 검토 사유", "중복 판단일시"}, invoices);
             write(book, "처리현황", new String[]{"원본 파일", "자료 종류", "분석 상태", "범위 내 추출 건수", "분석일시", "확인 페이지", "안내", "자료 ID"}, states);
             write(book,"중복검토",new String[]{"자료 종류","거래일","시각","거래처","거래금액","입금액","출금액","통화","원본 파일","원본 위치","중복 검토","집계 반영","비교 대상","중복 검토 사유","중복 판단일시"},duplicateDetails);
+            write(book,"취소환불 검토",new String[]{"취소일","거래처","취소금액","원본 취소 부가세","연결상태","원거래일","원사용액","원거래 위치","원거래 공제 후보","취소 조정 세액","원거래 검토 보류 후보","월간 검토","검토 사유","취소 원본 파일","취소 원본 위치"},cancellationDetails);
             book.write(out);
             return out.toByteArray();
         }
@@ -174,6 +214,15 @@ final class ImportWorkbook {
 
     static boolean included(ImportAnalysis.Transaction row, String month) { return month.isEmpty() || row.date().startsWith(month + "-"); }
     private static String reviewKey(int page, int line, String sheet) { return page + "/" + line + "/" + Objects.toString(sheet, ""); }
+    private static Object[] cancellationCells(ImportAnalysis.Document document,ImportAnalysis.Transaction row,
+            ImportAnalysis.CardReview tax,Map<String,String> references) {
+        if(document.file().kind()!=ImportFiles.Kind.CARD_PDF)return new Object[]{null,null,null,"","",""};
+        var value=ImportCardCancellations.review(document,row);
+        if(value==null)return new Object[]{ImportCardCancellations.base(row,tax),0L,0L,"","",""};
+        String related="ORIGINAL".equals(value.role())?value.candidates().stream().map(key->references.getOrDefault(key,key)).collect(java.util.stream.Collectors.joining(" / "))
+                :references.getOrDefault(value.original(),"");
+        return new Object[]{value.baseVat(),value.adjustmentVat(),value.heldVat(),value.label(),related,value.reason()};
+    }
     private static Object[] supplementCells(ImportAnnotations.Value value, ImportFiles.Kind kind, String originalDescription) {
         if (value == null) return new Object[]{"", "", "", "", "", originalDescription};
         String status = kind == ImportFiles.Kind.CARD_PDF ? "저장된 조회·보완 정보로 재검토" : kind == ImportFiles.Kind.TAX_INVOICE

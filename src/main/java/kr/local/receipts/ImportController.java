@@ -28,6 +28,10 @@ public class ImportController {
         return ResponseEntity.noContent().build();
     }
     @GetMapping("/analysis") public List<ImportAnalysis.Document> analysis() throws IOException { return analysis.list(); }
+    @PostMapping("/card-cancellations") public List<ImportAnalysis.Document> cancellationDecision(
+            @RequestBody ImportCardCancellations.Request request) throws IOException {
+        return analysis.saveCancellationDecision(request);
+    }
     @PostMapping("/transaction-duplicates") public List<ImportAnalysis.Document> duplicateDecision(
             @RequestBody ImportTransactionDuplicates.Request request) throws IOException {
         return analysis.saveDuplicateDecision(request);

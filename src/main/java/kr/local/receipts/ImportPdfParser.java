@@ -74,7 +74,7 @@ final class ImportPdfParser {
             if (!value.isBlank() && money(value) == null && !value.equals("-")) warnings.add(key + " 금액 형식 확인 필요");
         }
         String type = cells.getOrDefault("type", "");
-        if (kind == ImportFiles.Kind.CARD_PDF && type.contains("취소")) {
+        if (kind == ImportFiles.Kind.CARD_PDF && (type.contains("취소") || type.contains("환불"))) {
             amount = negative(amount); supply = negative(supply); vat = negative(vat);
         }
         String party = cells.getOrDefault("party", "");

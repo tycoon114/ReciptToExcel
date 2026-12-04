@@ -4,6 +4,8 @@
 
 자료 가져오기에서는 다른 PDF·엑셀 파일의 겹치는 거래를 검토하고, 미결 새 후보를 월별 합계와 통합내역에서 보류합니다. **별개 거래는 각각 다른 행으로 반영**합니다. [거래 중복 검토와 수동 확인 안내](docs/IMPORT-TRANSACTION-DUPLICATES.md)
 
+카드 전액 취소는 원거래와 연결하여 두 행을 보존하고 공제 후보를 반대로 조정합니다. 부분 취소·미연결 건은 검토 대상으로 남깁니다. [취소·환불 검토와 소계 안내](docs/IMPORT-CARD-CANCELLATIONS.md)
+
 ## 빠른 실행
 
 **고객용 실행:** 릴리스의 `ReceiptToExcel-0.4.0-windows-x64.zip`을 모두 압축 해제하고 **ReceiptToExcel.exe**를 실행합니다. Java·IntelliJ·Maven 설치와 JAVA_HOME 설정 없이 동봉된 실행 환경으로 동작합니다. 준비 후 브라우저가 자동으로 열리며 종료는 관리 창에서 합니다. [Windows 실행·배포 안내](docs/RELEASE.md) · [0.4.0 변경 사항](docs/RELEASE_NOTES.md)

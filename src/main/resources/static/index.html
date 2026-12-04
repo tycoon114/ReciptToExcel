@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="ko">
 <!-- 정적 화면 골격입니다. 실제 장부 데이터와 버튼 동작은 app.js가 연결합니다. -->
-<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>자료 가져오기 | ReceiptToExcel</title><link rel="stylesheet" href="/app.css"><script src="/bookkeeping.js" defer></script><script src="/duplicates.js" defer></script><script src="/nts.js" defer></script><script src="/nts-settings.js" defer></script><script src="/document-forms.js" defer></script><script src="/invoices.js" defer></script><script src="/app.js" defer></script><link rel="stylesheet" href="/imports.css"><script src="/transaction-duplicates.js" defer></script><script src="/imports.js" defer></script><link rel="stylesheet" href="/monthly.css"><script src="/monthly.js" defer></script><script src="/import-annotations.js" defer></script></head>
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>자료 가져오기 | ReceiptToExcel</title><link rel="stylesheet" href="/app.css"><script src="/bookkeeping.js" defer></script><script src="/duplicates.js" defer></script><script src="/nts.js" defer></script><script src="/nts-settings.js" defer></script><script src="/document-forms.js" defer></script><script src="/invoices.js" defer></script><script src="/app.js" defer></script><link rel="stylesheet" href="/imports.css"><script src="/transaction-duplicates.js" defer></script><script src="/imports.js" defer></script><link rel="stylesheet" href="/monthly.css"><script src="/card-cancellations.js" defer></script><script src="/monthly.js" defer></script><script src="/import-annotations.js" defer></script></head>
 <body>
 <!-- 탐색 메뉴와 실행 방식 안내: 이 화면은 로컬 장부를 사용하는 단일 작업 공간입니다. -->
 <aside class="sidebar">
@@ -91,10 +91,17 @@
 <section class="results-section" aria-labelledby="results-tax-title">
 <h2 id="results-tax-title">카드 부가세 검토</h2><p class="results-note" id="results-vat-source"></p>
 <div class="results-grid results-tax"><article class="result-card"><h3>원본 부가세 합계</h3><strong id="results-vat-total">—</strong><p id="results-vat-total-note">원본 기재 세액 합계</p></article>
-<article class="result-card"><h3>공제 후보 부가세</h3><strong id="results-vat-candidate">—</strong><p>공제 검토 결과에 따른 세액</p></article>
+<article class="result-card"><h3>조정 후 공제 후보 소계</h3><strong id="results-vat-candidate">—</strong><p>전액 취소 조정·취소 검토 보류 반영 / 환급 확정액 아님</p></article>
 <article class="result-card"><h3>불공제 검토 세액</h3><strong id="results-vat-excluded">—</strong><p>제외 사유가 확인된 세액</p></article>
 <article class="result-card"><h3>검토 필요</h3><strong id="results-vat-pending">—</strong><p>사업자 미조회·판단 보류 내역</p></article>
 </div>
+</section>
+<section class="results-section" aria-labelledby="results-cancellation-title">
+<h2 id="results-cancellation-title">취소·환불 검토</h2>
+<p class="results-note">원승인번호·거래처·통화·금액이 맞는 단일 전액 취소를 자동 연결합니다. 번호가 없거나 후보가 여러 개면 연결을 확인하세요. 부분 취소와 세액 미확정 건은 검토 대상으로 남깁니다. 두 원본 행과 날짜는 보존하며, 다른 월의 연결은 신고기간 확인이 필요합니다.</p>
+<div class="results-grid"><article class="result-card"><h3>취소 조정 전 공제 후보</h3><strong id="results-vat-before-cancellation">—</strong></article><article class="result-card"><h3>전액 취소 조정</h3><strong id="results-vat-cancellation-adjustment">—</strong></article><article class="result-card"><h3>취소 검토 보류 후보</h3><strong id="results-vat-cancellation-held">—</strong></article></div>
+<p id="results-cancellation-summary" class="results-note" aria-live="polite"></p><p id="results-cancellation-message" role="status" aria-live="polite"></p>
+<div class="table-scroll"><table><thead><tr><th>취소일</th><th>거래처</th><th>취소금액</th><th>연결상태</th><th>원거래</th><th>취소 조정 세액</th><th>검토 사유</th><th>취소 원본</th><th>연결 확인</th></tr></thead><tbody id="results-cancellation-rows"></tbody></table></div><p id="results-cancellation-empty" class="import-empty">선택한 월의 취소·환불 내역이 없습니다.</p>
 </section>
 <section class="ledger-section results-vat-section" aria-labelledby="results-vat-list-title"><div class="section-heading"><div><h2 id="results-vat-list-title">거래별 과세유형·부가세 <span id="results-vat-count"></span></h2><p>과세유형은 별도 열에서 확인하고, 검토 사유에서는 공제·불공제·확인 필요의 이유를 확인하세요.</p></div></div><div class="table-scroll"><table class="results-vat-table"><thead><tr><th>거래일</th><th>거래처</th><th>과세유형</th><th>원본 부가세</th><th>공제 후보 세액</th><th>검토 결과</th><th>검토 사유</th><th>조회구분</th><th>사용 목적</th><th>업무 관련성</th><th>사용자 메모</th><th>적요</th><th>중복 집계 상태</th></tr></thead><tbody id="results-vat-rows"></tbody></table></div><p class="import-empty" id="results-vat-empty">선택한 월의 카드 내역이 없습니다.</p></section>
 <section class="results-review" aria-labelledby="results-review-title">

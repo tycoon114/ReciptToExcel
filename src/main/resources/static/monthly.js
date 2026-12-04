@@ -30,6 +30,7 @@ window.MonthlyResults = (() => {
     renderRegistration(valid);
     TransactionDuplicates.renderSummary("results-duplicate-summary",valid?documents:[],valid?monthInput.value:"");
     renderAmountValidation(valid);
+    CardCancellationReview.render(valid?documents:[],valid?monthInput.value:"");
     const kindRows = kind => documents.filter(sourceDocument=> sourceDocument.file.kind === kind && sourceDocument.analysis.analyzedAt)
       .flatMap(sourceDocument=> sourceDocument.analysis.rows.filter(row=>TransactionDuplicates.included(sourceDocument,row))).filter(row => valid && row.date.startsWith(monthInput.value + "-"));
     function amount(id, kind, key) {
@@ -51,7 +52,7 @@ window.MonthlyResults = (() => {
       for(const row of sourceDocument.analysis.rows){
         if(!valid || !row.date.startsWith(monthInput.value+"-"))continue;
         const tax=taxes.get(row.page+"/"+row.line+"/"+(row.sheet || ""));
-        const item={tax,row,file:sourceDocument.file.name,annotation:sourceDocument.annotations?.[row.annotationKey],
+        const item={tax,row,doc:sourceDocument,file:sourceDocument.file.name,cancellation:CardCancellationReview.review(sourceDocument,row),annotation:sourceDocument.annotations?.[row.annotationKey],
           included:TransactionDuplicates.included(sourceDocument,row),duplicate:sourceDocument.duplicateReviews?.[row.annotationKey]};cardItems.push(item);
         if(tax && item.included)cardReviews.push(item);
       }
@@ -66,8 +67,8 @@ window.MonthlyResults = (() => {
     cardItems.sort((a,b)=>a.row.date.localeCompare(b.row.date));
     for(const item of cardItems.slice(0,200)){
       const tax=item.tax,row=item.row,tr=document.createElement("tr");
-      const values=[row.date,row.party,tax?.lookup?.taxType || "미조회",money(row.vat),!item.included || tax?.candidateVat==null?"—":money(tax.candidateVat),
-        tax?.review?.label || "미조회",tax?.displayReason || tax?.review?.reason || "카드 과세유형·부가세 검토를 실행해 주세요.",tax?(tax.mode==="TEST"?"테스트 조회":tax.mode==="LIVE"?"국세청 실제 조회":"미조회"):"미조회",item.annotation?.purpose || "—",item.annotation?.businessRelation || "미입력",item.annotation?.memo || "—",item.annotation?.description ?? row.description ?? "—",item.duplicate?.label || "집계 포함"];
+      const values=[row.date,row.party,tax?.lookup?.taxType || "미조회",money(row.vat),!item.included || CardCancellationReview.effective(item.doc,row,tax)==null?"—":money(CardCancellationReview.effective(item.doc,row,tax)),
+        item.cancellation?.label || tax?.review?.label || "미조회",(item.cancellation?item.cancellation.reason+(item.cancellation.role==="ORIGINAL" && tax?" / 원거래 검토: "+(tax.displayReason || tax.review.reason):""):null) || tax?.displayReason || tax?.review?.reason || "카드 과세유형·부가세 검토를 실행해 주세요.",tax?(tax.mode==="TEST"?"테스트 조회":tax.mode==="LIVE"?"국세청 실제 조회":"미조회"):"미조회",item.annotation?.purpose || "—",item.annotation?.businessRelation || "미입력",item.annotation?.memo || "—",item.annotation?.description ?? row.description ?? "—",item.duplicate?.label || "집계 포함"];
       values.forEach(value=>{const cell=document.createElement("td");cell.textContent=value;tr.append(cell);});body.append(tr);
     }
     el("results-vat-empty").hidden=cardItems.length>0;
@@ -75,11 +76,11 @@ window.MonthlyResults = (() => {
     const tested=cardReviews.filter(item=>item.tax.mode==="TEST").length;
     el("results-vat-source").textContent=cardReviews.length?`테스트 조회 ${tested}건 · 국세청 실제 조회 ${cardReviews.filter(item=>item.tax.mode==="LIVE").length}건 · 미조회 ${cardReviews.filter(item=>!["LIVE","TEST"].includes(item.tax.mode)).length}건 · 카드 내역 기준`:
       "자료 가져오기에서 카드 과세유형·부가세 검토를 실행하세요. 테스트 조회는 가상 응답을 사용합니다.";
-    el("results-vat-candidate").textContent=cardReviews.length?cardReviews.reduce((sum,item)=>sum+(item.tax.candidateVat ?? 0),0).toLocaleString("ko-KR")+"원":"—";
+    el("results-vat-candidate").textContent=cardReviews.length?eligibleCardItems.filter(item=>item.row.currency==="KRW").reduce((sum,item)=>sum+(CardCancellationReview.effective(item.doc,item.row,item.tax) ?? 0),0).toLocaleString("ko-KR")+"원":"—";
     const excluded=cardReviews.filter(item=>item.tax.review.code==="NON_DEDUCTIBLE");
     el("results-vat-excluded").textContent=cardReviews.length?(excluded.some(item=>item.row.vat==null)?"세액 미확인 포함":excluded.reduce((sum,item)=>sum+(item.row.vat ?? 0),0).toLocaleString("ko-KR")+"원"):"—";
     const cardCount=kindRows("CARD_PDF").length;
-    el("results-vat-pending").textContent=cardCount?((cardCount-cardReviews.length)+cardReviews.filter(item=>item.tax.review.code==="REVIEW").length)+"건":"—";
+    el("results-vat-pending").textContent=cardCount?eligibleCardItems.filter(item=>CardCancellationReview.needsReview(item.doc,item.row,item.tax)).length+"건":"—";
     const detail = el("results-analysis-detail"); detail.replaceChildren();
     for (const sourceDocument of documents) {
       for (const issue of sourceDocument.analysis.issues) {
@@ -88,9 +89,9 @@ window.MonthlyResults = (() => {
         detail.append(item);
       }
     }
-    for(const item of cardReviews.filter(item=>item.tax.review.code==="REVIEW")){
+    for(const item of cardReviews.filter(item=>CardCancellationReview.needsReview(item.doc,item.row,item.tax))){
       const line=document.createElement("li");
-      line.textContent=`${item.file} · ${item.row.date} · ${item.row.party} · ${item.tax.mode==="TEST"?"테스트 조회":item.tax.mode==="LIVE"?"실제 조회":"미조회"} · ${item.tax.displayReason || item.tax.review.reason}`;
+      line.textContent=`${item.file} · ${item.row.date} · ${item.row.party} · ${item.tax.mode==="TEST"?"테스트 조회":item.tax.mode==="LIVE"?"실제 조회":"미조회"} · ${item.cancellation?.reason || item.tax.displayReason || item.tax.review.reason}`;
       detail.append(line);
     }
     el("results-review-empty").hidden = detail.childElementCount > 0;
@@ -226,6 +227,7 @@ window.MonthlyResults = (() => {
     el("results-current").addEventListener("click", () => setMonth(now.getFullYear(), now.getMonth() + 1));
     el("results-import").addEventListener("click", () => ImportHome.showView("imports"));
     window.addEventListener("annotations-saved",event=>{++revision;documents=event.detail;render();});
+    window.addEventListener("card-cancellations-changed",event=>{++revision;documents=event.detail;render();});
     window.addEventListener("transaction-duplicates-changed",event=>{++revision;documents=event.detail;render();});
     window.addEventListener("imports-changed", event => {
       if(event.detail?.deletedId){

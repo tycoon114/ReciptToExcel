@@ -51,14 +51,20 @@ public class ImportAnalysis {
         public String displayReason() { return VatDeductionReview.displayReason(review); }
     }
     public record Document(ImportFiles.Entry file, Result analysis, Map<String, ImportAnnotations.Value> annotations,
-            Map<String, ImportTransactionDuplicates.Review> duplicateReviews) {
+            Map<String, ImportTransactionDuplicates.Review> duplicateReviews,
+            Map<String, ImportCardCancellations.Review> cancellationReviews) {
         public Document {
             annotations = annotations == null ? Map.of() : Map.copyOf(annotations);
             duplicateReviews = duplicateReviews == null ? Map.of() : Map.copyOf(duplicateReviews);
+            cancellationReviews = cancellationReviews == null ? Map.of() : Map.copyOf(cancellationReviews);
         }
-        public Document(ImportFiles.Entry file, Result analysis) { this(file, analysis, Map.of(), Map.of()); }
+        public Document(ImportFiles.Entry file, Result analysis) { this(file, analysis, Map.of(), Map.of(), Map.of()); }
         public Document(ImportFiles.Entry file, Result analysis, Map<String, ImportAnnotations.Value> annotations) {
-            this(file, analysis, annotations, Map.of());
+            this(file, analysis, annotations, Map.of(), Map.of());
+        }
+        public Document(ImportFiles.Entry file, Result analysis, Map<String, ImportAnnotations.Value> annotations,
+                Map<String, ImportTransactionDuplicates.Review> duplicateReviews) {
+            this(file, analysis, annotations, duplicateReviews, Map.of());
         }
     }
     private final ImportFiles files;
@@ -67,11 +73,13 @@ public class ImportAnalysis {
     private final Path testRoot;
     private final ImportAnnotations annotations;
     private final ImportTransactionDuplicates transactionDuplicates;
+    private final ImportCardCancellations cardCancellations;
 
     public ImportAnalysis(ImportFiles files, ObjectMapper json, @Value("${app.data-dir}") String data) throws IOException {
         this.files = files;
         annotations = new ImportAnnotations(json, data);
         transactionDuplicates = new ImportTransactionDuplicates(json, data);
+        cardCancellations = new ImportCardCancellations(json, data);
         this.json = json;
         root = Path.of(data).resolve("import-analysis");
         Files.createDirectories(root);
@@ -99,7 +107,7 @@ public class ImportAnalysis {
         var state = annotations.read();
         var decorated = new ArrayList<Document>();
         for (var document : documents) decorated.add(withAnnotations(document, state));
-        return transactionDuplicates.apply(decorated);
+        return cardCancellations.apply(transactionDuplicates.apply(decorated));
     }
 
     public synchronized Result analyze(String id) throws IOException {
@@ -141,6 +149,7 @@ public class ImportAnalysis {
         files.delete(id);
         annotations.removeDocument(id);
         transactionDuplicates.removeDocument(id);
+        cardCancellations.removeDocument(id);
         // 조회 결과도 파일별 분석 JSON 안에 보관되므로 함께 제거됩니다.
         Files.deleteIfExists(root.resolve(id + ".json"));
     }
@@ -161,6 +170,7 @@ public class ImportAnalysis {
             if ("application/x-receipt-generated-test".equals(document.file().mediaType())) {
                 annotations.removeDocument(document.file().id());
                 transactionDuplicates.removeDocument(document.file().id());
+                cardCancellations.removeDocument(document.file().id());
             }
         // This directory contains only generated test snapshots, never uploaded Excel/PDF originals.
         try (var paths = Files.list(testRoot)) {
@@ -218,6 +228,11 @@ public class ImportAnalysis {
         }
         var current = document.analysis();
         return new Document(document.file(), new Result(current.id(), current.status(), current.analyzedAt(), current.rows(), issues, reviews), active);
+    }
+
+    public synchronized List<Document> saveCancellationDecision(ImportCardCancellations.Request request) throws IOException {
+        cardCancellations.decide(list(), request);
+        return list();
     }
 
     public synchronized List<Document> saveDuplicateDecision(ImportTransactionDuplicates.Request request) throws IOException {
