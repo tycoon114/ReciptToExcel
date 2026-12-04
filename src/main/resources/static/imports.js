@@ -2,7 +2,7 @@
 window.ImportHome=(()=>{
   const labels={CARD_PDF:"법인카드 내역",ACCOUNT_PDF:"계좌 입출금 내역",TAX_INVOICE:"세금계산서",RECEIPT_PHOTO:"영수증 사진"};
   const el=id=>document.getElementById(id);
-  let entries=[],busy=false,loadRevision=0;
+  let entries=[],busy=false,receiptBusy=false,loadRevision=0;
   let analyses=new Map(),analysisDocuments=[];
   let duplicateNotices=[],highlightedId="",highlightTimer,duplicateViewRevision=0;
   const states={PENDING:"분석 대기",READY:"추출 완료",REVIEW:"원본 확인 필요",FAILED:"분석 실패",PHOTO_PENDING:"사진 처리 대기"};
@@ -25,6 +25,7 @@ window.ImportHome=(()=>{
     window.dispatchEvent(new CustomEvent("workspace-view",{detail:view}));
   }
   function render(){
+    const blocked=busy||receiptBusy;
     const body=el("import-rows");body.replaceChildren();
     const selected=el("import-kind-filter").value;
     const visible=entries.filter(entry=>!selected || entry.kind===selected);
@@ -40,7 +41,7 @@ window.ImportHome=(()=>{
       link.textContent="원본 받기";link.className="text-button";link.href="/api/imports/"+encodeURIComponent(entry.id)+"/original";
       const remove=document.createElement("button");
       remove.type="button";remove.className="text-button import-delete";remove.textContent="삭제";
-      remove.disabled=busy;remove.setAttribute("aria-label",entry.name+" 삭제");
+      remove.disabled=blocked;remove.setAttribute("aria-label",entry.name+" 삭제");
       remove.addEventListener("click",()=>removeEntry(entry).catch(error=>message(error.message,true)));
       cell.className="import-file-actions";cell.append(link,remove);row.append(cell);body.append(row);
     }
@@ -48,8 +49,8 @@ window.ImportHome=(()=>{
     el("import-empty").textContent=selected?"이 종류로 등록한 자료가 없습니다.":"위에서 자료를 선택해 등록해 주세요.";
     el("import-count").textContent=visible.length+"개";
     renderDuplicateNotices();
-    el("import-analyze").disabled=busy || !entries.some(analyzable);
-    el("import-vat-review").disabled=busy || !entries.some(entry=>entry.kind==="CARD_PDF" && analyses.get(entry.id)?.rows.length);
+    el("import-analyze").disabled=blocked || !entries.some(entry=>analyzable(entry)||entry.kind==="RECEIPT_PHOTO");
+    el("import-vat-review").disabled=blocked || !entries.some(entry=>entry.kind==="CARD_PDF" && analyses.get(entry.id)?.rows.length);
   }
   function renderDuplicateNotices(){
     const section=el("import-duplicates"),body=el("import-duplicate-items");
@@ -111,8 +112,9 @@ window.ImportHome=(()=>{
       for(const item of el("import-rows").rows)if(item.dataset.importId===id)item.classList.remove("import-row-highlight");
     },8000);
   }
-  function analyzable(entry){return ["application/pdf","application/vnd.ms-excel","application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"].includes(entry.mediaType);}
+  function analyzable(entry){return entry.kind!=="RECEIPT_PHOTO" && ["application/pdf","application/vnd.ms-excel","application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"].includes(entry.mediaType);}
   function status(entry){
+    if(entry.kind==="RECEIPT_PHOTO")return window.ReceiptLinks?.fileStatus(entry.id)||"사진·PDF 읽기 대기";
     const result=analyses.get(entry.id);
     if(!result)return analyzable(entry)?"분석 대기":"사진 처리 대기";
     return states[result.status]+(result.analyzedAt?" · "+result.rows.length+"건":"");
@@ -141,6 +143,8 @@ window.ImportHome=(()=>{
   }
   function lock(value){
     busy=value;
+    window.dispatchEvent(new CustomEvent("imports-busy",{detail:value||receiptBusy}));
+    value=value||receiptBusy;
     document.querySelectorAll("[data-import-kind]").forEach(input=>input.disabled=value);
     document.querySelectorAll(".import-card").forEach(card=>card.setAttribute("aria-busy",String(value)));
     el("invoice-import-direction").disabled=value;
@@ -165,6 +169,7 @@ window.ImportHome=(()=>{
       }
       message(`분석 완료 ${ready}/${documents.length}개. 월별 결과에서 엑셀을 만들 수 있습니다.`+(errors.length?"\n"+errors.join("\n"):""),errors.length>0);
       const refreshed=await refresh();
+      await ReceiptLinks.analyzePending();
       if(refreshed)TransactionDuplicates.showAnalysisNotice(refreshed);
     }finally{lock(false);el("import-analyze").textContent="등록 자료 분석";}
   }
@@ -189,10 +194,10 @@ window.ImportHome=(()=>{
     let saved=0;const errors=[],duplicates=[];
     try{
       for(let i=0;i<files.length;i++){
-        const file=files[i],limit=kind==="RECEIPT_PHOTO"?10:25;
+        const file=files[i],limit=kind==="RECEIPT_PHOTO"&&!file.name.toLowerCase().endsWith(".pdf")?10:25;
         message(`${i+1}/${files.length} · ${file.name} 등록 중…`);
         const extension=file.name.split(".").pop().toLowerCase();
-        const allowed=kind==="RECEIPT_PHOTO"?["jpg","jpeg","png"]:kind==="TAX_INVOICE"?["pdf","xlsx","xls","jpg","jpeg","png"]:["pdf","xlsx","xls"];
+        const allowed=kind==="RECEIPT_PHOTO"?["jpg","jpeg","png","pdf"]:kind==="TAX_INVOICE"?["pdf","xlsx","xls","jpg","jpeg","png"]:["pdf","xlsx","xls"];
         if(!allowed.includes(extension)){errors.push(file.name+" · 이 자료 종류에서 지원하지 않는 파일 형식입니다.");continue;}
         if(file.size>limit*1024*1024){errors.push(file.name+` · ${limit}MB를 초과했습니다.`);continue;}
         const data=new FormData();data.append("kind",kind);data.append("file",file);
@@ -211,6 +216,7 @@ window.ImportHome=(()=>{
         (duplicates.length?"\n아래 중복 안내에서 기존 자료를 확인하세요.":"")+(errors.length?"\n"+errors.join("\n"):""),errors.length>0);
     }finally{
       lock(false);input.value="";
+      window.dispatchEvent(new Event("imports-changed"));
       showDuplicateDialog(saved,errors.length);
     }
   }
@@ -241,6 +247,8 @@ window.ImportHome=(()=>{
     });
   }
   function init(){
+    window.addEventListener("receipt-links-busy",event=>{receiptBusy=event.detail;lock(busy);});
+    window.addEventListener("receipt-links-updated",render);
     for(const name of ["transaction-duplicates-changed","annotations-saved","card-cancellations-changed"])
       window.addEventListener(name,event=>{
         ++loadRevision;analysisDocuments=event.detail;analyses=new Map(event.detail.map(doc=>[doc.file.id,doc.analysis]));render();

@@ -14,6 +14,15 @@ public class ImportController {
     private final ImportFiles files;
     private final ImportAnalysis analysis;
     private ImportCardVat cardVat;
+    private ImportReceiptLinks receiptLinks;
+    @org.springframework.beans.factory.annotation.Autowired
+    public void receiptLinks(ImportReceiptLinks receiptLinks) { this.receiptLinks=receiptLinks; }
+    @GetMapping("/receipt-links") public ImportReceiptLinks.View receiptLinks() throws IOException { return receiptLinks.list(); }
+    @PostMapping("/receipt-links") public ImportReceiptLinks.View receiptDecision(@RequestBody ImportReceiptLinks.Request request) throws IOException { return receiptLinks.decide(request); }
+    @PostMapping("/receipt-links/{id}/analyze") public ImportReceiptLinks.View receiptAnalyze(@PathVariable String id) throws IOException { return receiptLinks.analyze(id); }
+    @GetMapping("/receipt-links/{id}/{page}/image") public ResponseEntity<byte[]> receiptImage(@PathVariable String id,@PathVariable int page) throws IOException {
+        return ResponseEntity.ok().contentType(MediaType.IMAGE_PNG).cacheControl(CacheControl.noStore()).body(receiptLinks.image(id,page));
+    }
     public ImportController(ImportFiles files, ImportAnalysis analysis) { this.files = files; this.analysis = analysis; }
     @org.springframework.beans.factory.annotation.Autowired
     public ImportController(ImportFiles files, ImportAnalysis analysis, ImportCardVat cardVat) {
@@ -25,6 +34,7 @@ public class ImportController {
             @RequestParam(defaultValue = "") String invoiceDirection) throws IOException { return files.upload(kind, file, invoiceDirection); }
     @DeleteMapping("/{id}") public ResponseEntity<Void> delete(@PathVariable String id) throws IOException {
         analysis.delete(id);
+        if(receiptLinks!=null)receiptLinks.removeReceipt(id);
         return ResponseEntity.noContent().build();
     }
     @GetMapping("/analysis") public List<ImportAnalysis.Document> analysis() throws IOException { return analysis.list(); }
@@ -57,7 +67,7 @@ public class ImportController {
         return ResponseEntity.ok().contentType(MediaType.parseMediaType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
                 .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment()
                         .filename("추출내역_" + (selected.isEmpty() ? "전체" : selected) + ".xlsx", StandardCharsets.UTF_8).build().toString())
-                .body(ImportWorkbook.create(documents, selected));
+                .body(ImportWorkbook.create(documents, selected, receiptLinks==null?java.util.Map.of():receiptLinks.pictures(documents,selected)));
     }
     @GetMapping("/{id}/original") public ResponseEntity<FileSystemResource> original(@PathVariable String id) throws IOException {
         var entry = files.get(id);

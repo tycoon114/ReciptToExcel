@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="ko">
 <!-- 정적 화면 골격입니다. 실제 장부 데이터와 버튼 동작은 app.js가 연결합니다. -->
-<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>자료 가져오기 | ReceiptToExcel</title><link rel="stylesheet" href="/app.css"><script src="/bookkeeping.js" defer></script><script src="/duplicates.js" defer></script><script src="/nts.js" defer></script><script src="/nts-settings.js" defer></script><script src="/document-forms.js" defer></script><script src="/invoices.js" defer></script><script src="/app.js" defer></script><link rel="stylesheet" href="/imports.css"><script src="/transaction-duplicates.js" defer></script><script src="/imports.js" defer></script><link rel="stylesheet" href="/monthly.css"><script src="/card-cancellations.js" defer></script><script src="/monthly.js" defer></script><script src="/import-annotations.js" defer></script></head>
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>자료 가져오기 | ReceiptToExcel</title><link rel="stylesheet" href="/app.css"><script src="/bookkeeping.js" defer></script><script src="/duplicates.js" defer></script><script src="/nts.js" defer></script><script src="/nts-settings.js" defer></script><script src="/document-forms.js" defer></script><script src="/invoices.js" defer></script><script src="/app.js" defer></script><link rel="stylesheet" href="/imports.css"><script src="/transaction-duplicates.js" defer></script><script src="/imports.js" defer></script><link rel="stylesheet" href="/receipt-links.css"><script src="/receipt-links.js" defer></script><link rel="stylesheet" href="/monthly.css"><script src="/card-cancellations.js" defer></script><script src="/monthly.js" defer></script><script src="/import-annotations.js" defer></script></head>
 <body>
 <!-- 탐색 메뉴와 실행 방식 안내: 이 화면은 로컬 장부를 사용하는 단일 작업 공간입니다. -->
 <aside class="sidebar">
@@ -17,9 +17,9 @@
 <section class="import-card"><h2>법인카드 내역</h2><p>법인카드의 승인·사용내역 PDF 또는 엑셀을 등록하세요.</p><label>카드 사용내역 선택<input type="file" data-import-kind="CARD_PDF" accept=".pdf,.xlsx,.xls,application/pdf,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel" multiple></label><p class="import-drop-hint">또는 이 카드 안에 파일을 끌어다 놓으세요. 여러 파일을 함께 등록할 수 있습니다.</p></section>
 <section class="import-card"><h2>계좌 입출금 내역</h2><p>전체 입출금이 포함된 계좌 거래내역 PDF 또는 엑셀을 등록하세요.</p><label>계좌 거래내역 선택<input type="file" data-import-kind="ACCOUNT_PDF" accept=".pdf,.xlsx,.xls,application/pdf,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel" multiple></label><p class="import-drop-hint">또는 이 카드 안에 파일을 끌어다 놓으세요. 여러 파일을 함께 등록할 수 있습니다.</p></section>
 <section class="import-card"><h2>세금계산서</h2><p>공급가액·세액이 있는 PDF·엑셀 또는 사진을 등록하세요.</p><label for="invoice-import-direction">세금계산서 구분</label><select id="invoice-import-direction"><option value="">자료의 매출·매입 구분 사용</option><option value="매입">매입 · 받은 세금계산서</option><option value="매출">매출 · 발행한 세금계산서</option></select><label>세금계산서 선택<input type="file" data-import-kind="TAX_INVOICE" accept=".pdf,.xlsx,.xls,.jpg,.jpeg,.png,application/pdf,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,image/jpeg,image/png" multiple></label><p class="import-drop-hint">또는 이 카드 안에 파일을 끌어다 놓으세요. 여러 파일을 함께 등록할 수 있습니다.</p></section>
-<section class="import-card"><h2>영수증 사진</h2><p>거래 옆에 붙일 증빙 사진을 등록하세요. 날짜·금액은 이후 매칭 단계에서 확인합니다.</p><label>영수증 사진 선택<input type="file" data-import-kind="RECEIPT_PHOTO" accept=".jpg,.jpeg,.png,image/jpeg,image/png" multiple></label><p class="import-drop-hint">또는 이 카드 안에 파일을 끌어다 놓으세요. 여러 파일을 함께 등록할 수 있습니다.</p></section>
+<section class="import-card"><h2>영수증 사진</h2><p>거래 옆에 붙일 영수증 사진·스캔 PDF를 등록하세요. 한 페이지에 영수증 한 장을 넣어 주세요.</p><label>영수증 사진 선택<input type="file" data-import-kind="RECEIPT_PHOTO" accept=".jpg,.jpeg,.png,.pdf,image/jpeg,image/png,application/pdf" multiple></label><p class="import-drop-hint">또는 이 카드 안에 파일을 끌어다 놓으세요. 여러 파일을 함께 등록할 수 있습니다.</p></section>
 </div>
-<p class="import-note">PDF·엑셀은 파일당 25MB, 사진은 10MB까지 등록할 수 있습니다. PDF는 글자를 선택할 수 있는 문서로, 엑셀은 XLSX·XLS로 준비해 주세요. PDF 최대 100쪽 · 엑셀 최대 100시트·시트당 100,000행.</p>
+<p class="import-note">PDF·엑셀은 파일당 25MB, 사진은 10MB까지 등록할 수 있습니다. 카드·계좌 PDF는 글자를 선택할 수 있는 문서로, 엑셀은 XLSX·XLS로 준비해 주세요. 영수증 PDF는 스캔본도 가능하며 최대 20쪽입니다. PDF 최대 100쪽 · 엑셀 최대 100시트·시트당 100,000행.</p>
 <section class="ledger-section" aria-label="카드 과세유형과 부가세 검토"><div class="section-heading"><div><h2>카드 과세유형·부가세 검토</h2><p>자료 분석 후 실행하세요. 실제 조회는 국세청 연결 설정의 키를 사용합니다. 재분석 후에는 검토를 다시 실행해 주세요.</p></div></div><div class="import-toolbar"><label>조회 방식<select id="import-vat-mode"><option value="LIVE">국세청 실제 조회</option><option value="TEST">테스트 조회 · 가상 샘플용</option></select></label><button type="button" class="button" id="import-vat-review" disabled>카드 과세유형·부가세 검토</button></div></section>
 <div id="import-status" class="notice import-status" role="status" hidden></div>
 <section id="import-duplicates" class="import-duplicates" aria-labelledby="import-duplicate-title" hidden>
@@ -29,6 +29,12 @@
 <div id="import-duplicate-items"></div>
 </section>
 
+<section class="ledger-section" aria-labelledby="receipt-link-title">
+<div class="section-heading"><div><h2 id="receipt-link-title">영수증 사진 연결</h2><p>카드 내역을 분석한 뒤 영수증을 읽으세요. 날짜·금액이 같은 후보가 한 건이면 자동 연결합니다. 승인번호가 다르거나 후보가 여러 건이면 직접 확인하세요. 사진은 금액·부가세 합산에 관여하지 않습니다.</p></div></div>
+<div class="receipt-link-controls"><button type="button" class="button primary" id="receipt-link-read">영수증 읽기·연결</button><button type="button" class="button" id="receipt-link-refresh">연결 새로고침</button><label>표시<select id="receipt-link-filter"><option value="all">전체 영수증</option><option value="pending">미연결·확인 대기</option></select></label><label>연결할 카드 검색<input id="receipt-link-search" placeholder="날짜, 거래처, 금액, 승인번호"></label></div>
+<p id="receipt-link-summary" aria-live="polite"></p><p id="receipt-link-status" role="status" aria-live="polite"></p><div id="receipt-link-items"></div>
+<p>사진을 누르면 크게 볼 수 있습니다. PDF는 페이지별로 연결합니다. 직접 변경한 연결은 저장되며, 연결 해제 후에는 자동 연결 재검토를 눌러야 자동 연결을 다시 적용합니다. 엑셀 통합내역의 오른쪽 끝에 사진과 영수증 이름이 포함됩니다.</p>
+</section>
 <section id="transaction-duplicates" class="ledger-section" aria-labelledby="transaction-duplicate-title">
 <h2 id="transaction-duplicate-title" tabindex="-1">거래 중복 의심 검토</h2>
 <p>등록 자료 분석 후 같은 종류의 다른 파일에서 거래일시·거래처·금액이 같은 거래를 찾습니다. 시각이 없으면 날짜까지만 비교합니다. 원본 거래처의 공백·문자 폭을 정리해 비교하며 적요 수정은 비교 기준을 바꾸지 않습니다.</p>
@@ -62,7 +68,7 @@
 <label for="results-month">조회 월</label><button type="button" id="results-previous" class="button" aria-label="이전 달">←</button><input id="results-month" type="month" min="1900-01" max="9999-12" required><button type="button" id="results-next" class="button" aria-label="다음 달">→</button><button type="button" id="results-current" class="button">이번 달</button>
 </div>
 <div class="row results-view-actions"><button type="button" id="results-edit-annotations" class="button primary" disabled>사용 목적·업무 관련성 입력</button><button type="button" id="results-test-lookup" class="button" disabled>테스트 조회 적용</button><button type="button" id="results-clear-test-lookup" class="button" disabled>테스트 조회 비우기</button><span class="results-note">선택한 조회 월의 10일자로 카드·계좌·세금계산서 테스트 내역을 생성합니다. 반복 적용은 같은 달의 테스트 내역을 교체하며, 테스트 조회 비우기로 제거할 수 있습니다.</span></div><div id="results-error" class="notice error" role="alert" hidden></div><label for="results-export-scope">엑셀 범위</label><select id="results-export-scope" class="results-export-scope"><option value="all">등록 자료 전체</option><option value="month">선택한 월</option></select><h2 id="results-period" class="results-period" aria-live="polite"></h2>
-<p class="results-note">자료별 사용일·입출금일·작성일 기준입니다. 금액은 추출된 원화 행의 합계입니다. 누락·통화 미확인 행과 처리현황을 확인해 주세요. 카드 부가세 검토는 별도 실행하며, 거래 간 대조·사진 연결은 준비 중입니다.</p>
+<p class="results-note">자료별 사용일·입출금일·작성일 기준입니다. 금액은 추출된 원화 행의 합계입니다. 누락·통화 미확인 행과 처리현황을 확인해 주세요. 카드 부가세 검토는 별도 실행하며, 거래 간 대조는 준비 중이며, 영수증은 자료 가져오기에서 카드 거래에 연결할 수 있습니다.</p>
 <section class="results-section" aria-labelledby="results-registration-title">
 <h2 id="results-registration-title">자료별 등록 현황</h2>
 <p class="results-note">등록 자료 없음은 실제 거래가 없다는 뜻이 아닙니다. 일부 자료가 없어도 엑셀을 만들 수 있으며, 선택한 월에 추출된 거래 내역이 하나도 없을 때만 월별 다운로드가 제한됩니다. 전체 등록 파일 수는 다른 달의 자료도 포함합니다.</p>

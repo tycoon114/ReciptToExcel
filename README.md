@@ -6,6 +6,8 @@
 
 카드 전액 취소는 원거래와 연결하여 두 행을 보존하고 공제 후보를 반대로 조정합니다. 부분 취소·미연결 건은 검토 대상으로 남깁니다. [취소·환불 검토와 소계 안내](docs/IMPORT-CARD-CANCELLATIONS.md)
 
+영수증 JPG·PNG·스캔 PDF를 카드 거래에 연결하고 통합내역 엑셀에 사진을 포함합니다. [영수증 연결과 확인 순서](docs/IMPORT-RECEIPT-LINKS.md)
+
 ## 빠른 실행
 
 **고객용 실행:** 릴리스의 `ReceiptToExcel-0.4.0-windows-x64.zip`을 모두 압축 해제하고 **ReceiptToExcel.exe**를 실행합니다. Java·IntelliJ·Maven 설치와 JAVA_HOME 설정 없이 동봉된 실행 환경으로 동작합니다. 준비 후 브라우저가 자동으로 열리며 종료는 관리 창에서 합니다. [Windows 실행·배포 안내](docs/RELEASE.md) · [0.4.0 변경 사항](docs/RELEASE_NOTES.md)

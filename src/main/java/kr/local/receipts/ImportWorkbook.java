@@ -9,6 +9,9 @@ import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 /** 원본 종류별 추출 내역을 한 파일에 담습니다. 집계 포함 행만 거래 시트에 출력하고 보류·중복 제외 행은 중복검토에 남깁니다. */
 final class ImportWorkbook {
     static byte[] create(List<ImportAnalysis.Document> documents, String month) throws IOException {
+        return create(documents,month,Map.of());
+    }
+    static byte[] create(List<ImportAnalysis.Document> documents,String month,Map<String,List<ImportReceiptLinks.Picture>> pictures) throws IOException {
         try (var book = new XSSFWorkbook(); var out = new ByteArrayOutputStream()) {
             write(book, "안내", new String[]{"항목", "내용"}, List.of(
                     new Object[]{"조회 범위", month.isEmpty() ? "등록 자료 전체" : month + " · 자료별 거래일/작성일 기준"},
@@ -20,13 +23,14 @@ final class ImportWorkbook {
                     new Object[]{"금액 검증", "카드・세금계산서의 공급가액＋부가세＝합계금액 확인 · 차이는 원본 통화 기준 · 일치해도 공제 가능을 뜻하지 않습니다."},
                     new Object[]{"빈칸", "확인하지 못했거나 원본에 없는 값 · 0원과 구분"},
                     new Object[]{"세금계산서", "매출·매입 미지정 문서는 거래 상대방 확인 필요 · 당사 사업자번호 출력 제외"},
-                    new Object[]{"영수증 사진", "선택 자료 · 사진 연결 기능 준비 중"},
+                    new Object[]{"영수증 사진", "카드 거래에 연결된 증빙만 통합내역에 삽입 · 사진 금액은 합산하지 않음 · 사진은 엑셀 파일에 포함"},
                     new Object[]{"처리현황", "미분석·일부 추출·실패한 페이지를 확인하세요. 날짜 미확인 행은 월 필터 시 제외됩니다."}));
             var cards = new ArrayList<Object[]>();
             var accounts = new ArrayList<Object[]>();
             var invoices = new ArrayList<Object[]>();
             var states = new ArrayList<Object[]>();
             var combined = new ArrayList<Object[]>();
+            var pictureMembers = new IdentityHashMap<Object[],String>();
             var vatDetails = new ArrayList<Object[]>();
             var cancellationDetails = new ArrayList<Object[]>();
             var pendingCancellationLinks = new HashSet<String>();
@@ -124,9 +128,13 @@ final class ImportWorkbook {
                         vatDetails.add(append(new Object[]{row.date(), row.party(), row.businessNumber(), tax[0], row.amount(),
                                 row.vat(), tax[4], tax[3], tax[5], tax[1], row.currency(), file.name(), location(row)}, append(supplement,cancellationCells)));
                     }
-                    if (aggregate) combined.add(append(new Object[]{row.date(), label(file.kind()), row.party(), row.amount(), row.supply(), row.vat(),
+                    if (aggregate) {
+                        var combinedRow=append(new Object[]{row.date(), label(file.kind()), row.party(), row.amount(), row.supply(), row.vat(),
                             row.deposit(), row.withdrawal(), row.balance(), row.type(), row.reference(), row.originalReference(),
-                            row.businessNumber(), row.time(), row.currency(), effectiveDescription, row.warning(), file.name(), location(row), file.id()}, append(append(append(tax, amountCells(row, file.kind())), supplement), cancellationCells)));
+                            row.businessNumber(), row.time(), row.currency(), effectiveDescription, row.warning(), file.name(), location(row), file.id()}, append(append(append(tax, amountCells(row, file.kind())), supplement), cancellationCells));
+                        combined.add(combinedRow);
+                        if(file.kind()==ImportFiles.Kind.CARD_PDF)pictureMembers.put(combinedRow,ImportReceiptLinks.member(document,row));
+                    }
                     if (aggregate && file.kind() == ImportFiles.Kind.CARD_PDF) cards.add(append(new Object[]{row.date(), row.time(), row.type(),
                             row.party(), row.businessNumber(), row.reference(), row.originalReference(), row.amount(), row.supply(), row.vat(),
                             row.currency(), effectiveDescription, row.warning(), file.name(), location(row), row.line(), file.id()}, append(append(append(append(tax, amountCells(row, file.kind())), supplement), duplicateCells), cancellationCells)));
@@ -140,7 +148,8 @@ final class ImportWorkbook {
             cancellationPending=pendingCancellationLinks.size();
             combined.sort(Comparator.comparing((Object[] row) -> row[0].toString().isEmpty() ? "9999-99-99" : row[0].toString())
                     .thenComparing(row -> row[1].toString()).thenComparing(row -> row[17].toString()));
-            write(book, "통합내역", new String[]{"거래일 / 작성일", "자료 종류", "거래처", "총액 / 이용금액", "공급가액", "부가세", "계좌 입금액", "계좌 출금액", "계좌 잔액", "거래 구분", "승인 / 문서번호", "원승인 / 원문서번호", "거래처 사업자번호", "시각", "통화", "적요 / 품목", "추출 확인사항", "원본 파일", "원본 위치", "자료 ID", "과세유형", "조회구분", "조회일시", "부가세 검토", "공제 후보 세액", "검토 사유", "검토 규칙버전", "금액 검증", "금액 차이 (공급가액+부가세-합계)", "금액 검증 사유", "취소·수정 안내", "사용 목적", "업무 관련성", "사용자 메모", "보완 저장일시", "보완 후 검토", "원본 적요", "조정 전 공제 후보", "취소 조정 세액", "검토 보류 후보", "취소 연결 상태", "연결 원본 위치", "취소 검토 사유"}, combined);
+            write(book, "통합내역", new String[]{"거래일 / 작성일", "자료 종류", "거래처", "총액 / 이용금액", "공급가액", "부가세", "계좌 입금액", "계좌 출금액", "계좌 잔액", "거래 구분", "승인 / 문서번호", "원승인 / 원문서번호", "거래처 사업자번호", "시각", "통화", "적요 / 품목", "추출 확인사항", "원본 파일", "원본 위치", "자료 ID", "과세유형", "조회구분", "조회일시", "부가세 검토", "공제 후보 세액", "검토 사유", "검토 규칙버전", "금액 검증", "금액 차이 (공급가액+부가세-합계)", "금액 검증 사유", "취소·수정 안내", "사용 목적", "업무 관련성", "사용자 메모", "보완 저장일시", "보완 후 검토", "원본 적요", "조정 전 공제 후보", "취소 조정 세액", "검토 보류 후보", "취소 연결 상태", "연결 원본 위치", "취소 검토 사유", "영수증 사진", "연결 영수증"}, combined);
+            embedReceipts(book,combined,pictureMembers,pictures);
             var summary = new ArrayList<Object[]>(List.of(
                     new Object[]{"조회 범위", month.isEmpty() ? "등록 자료 전체" : month, "거래일 기준 · 카드 내역만 집계"},
                     new Object[]{"조회 출처", "테스트 " + tested + "건 / 실제 " + live + "건", tested > 0 ? "테스트 응답 포함 · 실제 신고·제출용 금액이 아닙니다." : "실제 조회 여부와 검토 사유를 거래별로 확인하세요."},
@@ -257,6 +266,37 @@ final class ImportWorkbook {
     }
     static String status(String code) {
         return switch (code) { case "READY" -> "추출 완료"; case "REVIEW" -> "원본 확인 필요"; case "FAILED" -> "분석 실패"; case "PHOTO_PENDING" -> "사진 처리 대기"; default -> "분석 대기"; };
+    }
+    private static void embedReceipts(XSSFWorkbook book,List<Object[]> rows,Map<Object[],String> members,
+            Map<String,List<ImportReceiptLinks.Picture>> pictures) throws IOException {
+        var sheet=book.getSheet("통합내역");
+        int column=sheet.getRow(0).getLastCellNum()-2;
+        sheet.setColumnWidth(column,48*256);sheet.setColumnWidth(column+1,48*256);
+        var drawing=sheet.createDrawingPatriarch();var cached=new HashMap<String,Integer>();
+        var style=book.createCellStyle();style.setWrapText(true);style.setVerticalAlignment(VerticalAlignment.TOP);
+        for(int i=0;i<rows.size();i++) {
+            String member=members.get(rows.get(i));if(member==null)continue;
+            var attached=pictures.getOrDefault(member,List.of());
+            if(attached.isEmpty())continue;
+            var row=sheet.getRow(i+1);row.setHeightInPoints(315);
+            var names=row.createCell(column+1);names.setCellValue(attached.stream().map(ImportReceiptLinks.Picture::label).collect(java.util.stream.Collectors.joining("\n")));
+            names.setCellStyle(style);
+            double slot=320.0/attached.size();
+            for(int j=0;j<attached.size();j++) {
+                var receipt=attached.get(j);var image=javax.imageio.ImageIO.read(new ByteArrayInputStream(receipt.bytes()));
+                if(image==null)throw new IOException("연결 영수증 이미지를 읽지 못했습니다: "+receipt.label());
+                double scale=Math.min((slot-8)/image.getWidth(),400.0/image.getHeight());
+                int width=Math.max(1,(int)(image.getWidth()*scale)),height=Math.max(1,(int)(image.getHeight()*scale));image.flush();
+                Integer picture=cached.get(receipt.key());
+                if(picture==null){picture=book.addPicture(receipt.bytes(),Workbook.PICTURE_TYPE_PNG);cached.put(receipt.key(),picture);}
+                var anchor=book.getCreationHelper().createClientAnchor();
+                anchor.setCol1(column);anchor.setCol2(column);anchor.setRow1(i+1);anchor.setRow2(i+1);
+                int x=(int)(j*slot)+4;
+                anchor.setDx1(org.apache.poi.util.Units.pixelToEMU(x));anchor.setDx2(org.apache.poi.util.Units.pixelToEMU(x+width));
+                anchor.setDy1(org.apache.poi.util.Units.pixelToEMU(8));anchor.setDy2(org.apache.poi.util.Units.pixelToEMU(8+height));
+                anchor.setAnchorType(ClientAnchor.AnchorType.MOVE_DONT_RESIZE);drawing.createPicture(anchor,picture);
+            }
+        }
     }
     private static void write(Workbook book, String name, String[] headings, List<Object[]> values) {
         var sheet = book.createSheet(name);

@@ -283,6 +283,7 @@ public class ImportAnalysis {
     }
 
     static boolean analyzable(ImportFiles.Entry file) {
+        if (file.kind() == ImportFiles.Kind.RECEIPT_PHOTO) return false;
         return Set.of("application/pdf", "application/vnd.ms-excel", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet").contains(file.mediaType());
     }
 

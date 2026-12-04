@@ -116,6 +116,11 @@ public class ReceiptAnalyzer {
         return analyze(image,hint,EvidenceKind.AUTO);
     }
 
+    /** New import receipt evidence always uses the existing Windows OCR pipeline. */
+    public Analysis analyzeWithWindows(Path image,String hint) {
+        return fromOcr(ocr.read(image),hint,EvidenceKind.RECEIPT);
+    }
+
     /** 등록 종류를 유지합니다. 영수증 탭에서는 세금계산서 자동 판별을 실행하지 않습니다. */
     public Analysis analyze(Path image,String hint,EvidenceKind kind) {
         if(kind==EvidenceKind.TAX_INVOICE) {

@@ -71,7 +71,7 @@ public class ImportFiles {
         int pages = 0;
         String mediaType;
         if (excel) {
-            if (kind == Kind.RECEIPT_PHOTO) throw ReceiptService.bad("영수증 사진에는 JPG 또는 PNG를 올려 주세요.");
+            if (kind == Kind.RECEIPT_PHOTO) throw ReceiptService.bad("영수증에는 JPG·PNG 또는 PDF를 올려 주세요.");
             try (var book = WorkbookFactory.create(new java.io.ByteArrayInputStream(bytes))) {
                 if (book.getNumberOfSheets() == 0 || book.getNumberOfSheets() > 100)
                     throw ReceiptService.bad("엑셀은 1~100개 시트까지 등록할 수 있습니다.");
@@ -82,11 +82,12 @@ public class ImportFiles {
             mediaType = name.toLowerCase(Locale.ROOT).endsWith(".xlsx")
                     ? "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" : "application/vnd.ms-excel";
         } else if (kind == Kind.CARD_PDF || kind == Kind.ACCOUNT_PDF || pdf) {
-            if (!pdf || kind == Kind.RECEIPT_PHOTO) throw ReceiptService.bad("이 항목에는 PDF를 올려 주세요.");
+            if (!pdf) throw ReceiptService.bad("이 항목에는 PDF를 올려 주세요.");
             try (var document = Loader.loadPDF(bytes)) {
                 if (document.isEncrypted()) throw ReceiptService.bad("암호를 해제한 PDF를 올려 주세요.");
                 pages = document.getNumberOfPages();
                 if (pages == 0 || pages > 100) throw ReceiptService.bad("PDF는 1~100쪽까지 등록할 수 있습니다.");
+                if (kind == Kind.RECEIPT_PHOTO && pages > 20) throw ReceiptService.bad("영수증 PDF는 20쪽까지 등록할 수 있습니다. 한 페이지에 영수증 한 장을 넣어 주세요.");
                 if (kind == Kind.CARD_PDF || kind == Kind.ACCOUNT_PDF) {
                     var stripper = new PDFTextStripper();
                     for (int page = 1; page <= pages; page++) {
