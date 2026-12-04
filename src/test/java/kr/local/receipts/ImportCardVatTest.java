@@ -69,7 +69,14 @@ class ImportCardVatTest {
             var sheet = book.getSheet("통합내역");
             assertEquals("부가가치세 일반과세자", sheet.getRow(1).getCell(20).getStringCellValue());
             assertEquals("테스트 조회", sheet.getRow(1).getCell(21).getStringCellValue());
-            assertEquals(5545d, sheet.getRow(1).getCell(24).getNumericCellValue());
+            // The matching cancellation has no original approval number: hold until confirmed.
+            assertTrue(sheet.getRow(1).getCell(24).getStringCellValue().isBlank());
+            assertEquals(5545d, sheet.getRow(1).getCell(37).getNumericCellValue());
+            assertEquals(5545d, sheet.getRow(1).getCell(39).getNumericCellValue());
+            assertEquals("원거래 · 취소 조정 검토 필요", sheet.getRow(1).getCell(40).getStringCellValue());
+            assertEquals(61000d, sheet.getRow(1).getCell(3).getNumericCellValue());
+            assertEquals(5545d, sheet.getRow(1).getCell(5).getNumericCellValue());
+            assertEquals(10000d, sheet.getRow(3).getCell(24).getNumericCellValue());
             assertFalse(sheet.getRow(1).getCell(25).getStringCellValue().isBlank());
         }
         String output = System.getProperty("import.vat-sample-output");
