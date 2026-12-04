@@ -52,16 +52,30 @@ class ImportReceiptLinksTest {
     }
     @Test void exportPicturesFollowStableMembersAfterDateSortingAndExistingSheetsStay() throws Exception {
         var later=row(2,"2026-10-17",61000);var earlier=row(3,"2026-10-16",11000);var doc=document(List.of(later,earlier));
-        var pictures=Map.of(ImportReceiptLinks.member(doc,later),List.of(new ImportReceiptLinks.Picture("p/1","receipt.pdf 1쪽",png())));
+        var pictures=Map.of(
+                ImportReceiptLinks.member(doc,later),List.of(new ImportReceiptLinks.Picture("p/2","receipt.pdf 2쪽",png())),
+                ImportReceiptLinks.member(doc,earlier),List.of(new ImportReceiptLinks.Picture("p/1","receipt.pdf 1쪽",png())));
         try(var book=new XSSFWorkbook(new ByteArrayInputStream(ImportWorkbook.create(List.of(doc),"2026-10",pictures)))){
             assertEquals(10,book.getNumberOfSheets());assertNotNull(book.getSheet("처리현황"));assertNotNull(book.getSheet("취소환불 검토"));
             var sheet=book.getSheet("통합내역");assertEquals("2026-10-16",sheet.getRow(1).getCell(0).getStringCellValue());
-            assertEquals("2026-10-17",sheet.getRow(2).getCell(0).getStringCellValue());
-            assertEquals(11000d,sheet.getRow(1).getCell(3).getNumericCellValue());assertEquals(61000d,sheet.getRow(2).getCell(3).getNumericCellValue());
-            assertEquals(1,book.getAllPictures().size());
+            assertEquals("2026-10-17",sheet.getRow(3).getCell(0).getStringCellValue());
+            assertEquals(11000d,sheet.getRow(1).getCell(3).getNumericCellValue());assertEquals(61000d,sheet.getRow(3).getCell(3).getNumericCellValue());
+            assertEquals(2,book.getAllPictures().size());assertEquals(4,sheet.getLastRowNum());
+            assertFalse(sheet.getRowSumsBelow());
+            for(int detail:List.of(2,4)) {
+                assertTrue(sheet.getRow(detail).getZeroHeight());
+                assertEquals(1,sheet.getRow(detail).getOutlineLevel());
+                assertTrue(sheet.getRow(detail).getCell(3).getStringCellValue().isBlank());
+                assertTrue(sheet.getRow(detail-1).getCTRow().getCollapsed());
+                assertFalse(sheet.getRow(detail-1).getZeroHeight());
+            }
             var picture=(org.apache.poi.xssf.usermodel.XSSFPicture)sheet.getDrawingPatriarch().getShapes().get(0);
             assertEquals(2,picture.getClientAnchor().getRow1());assertEquals(43,picture.getClientAnchor().getCol1());
+            assertEquals(org.apache.poi.ss.usermodel.ClientAnchor.AnchorType.MOVE_AND_RESIZE,picture.getClientAnchor().getAnchorType());
+            var second=(org.apache.poi.xssf.usermodel.XSSFPicture)sheet.getDrawingPatriarch().getShapes().get(1);
+            assertEquals(4,second.getClientAnchor().getRow1());
             assertEquals("receipt.pdf 1쪽",sheet.getRow(2).getCell(44).getStringCellValue());
+            assertEquals("receipt.pdf 2쪽",sheet.getRow(4).getCell(44).getStringCellValue());
         }
         try(var book=new XSSFWorkbook(new ByteArrayInputStream(ImportWorkbook.create(List.of(doc),"2026-11",pictures)))){
             assertTrue(book.getAllPictures().isEmpty());assertEquals(0,book.getSheet("통합내역").getLastRowNum());
