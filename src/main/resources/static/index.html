@@ -13,14 +13,6 @@
 <main><nav class="workspace-mobile-nav" aria-label="작업 화면"><button type="button" id="mobile-imports" class="button nav-active">자료 가져오기</button><button type="button" id="mobile-monthly" class="button">월별 결과</button><button type="button" id="mobile-legacy" class="button">기존 장부</button></nav>
 <section id="import-home" aria-labelledby="import-title">
 <header class="import-header"><div><h1 id="import-title">자료 가져오기</h1><p>카드·계좌·세금계산서 자료와 영수증 사진을 등록하세요.</p></div><div class="header-actions"><button type="button" id="import-refresh" class="button">새로고침</button><div class="pending-action"><button type="button" id="import-analyze" class="button primary" disabled aria-describedby="import-analyze-help">등록 자료 분석</button><p id="import-analyze-help">등록한 PDF·엑셀에서 거래를 추출합니다. 다시 분석하면 파일별 결과를 갱신합니다.</p></div></div></header>
-<div class="import-grid">
-<section class="import-card"><h2>법인카드 내역</h2><p>법인카드의 승인·사용내역 PDF 또는 엑셀을 등록하세요.</p><label>카드 사용내역 선택<input type="file" data-import-kind="CARD_PDF" accept=".pdf,.xlsx,.xls,application/pdf,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel" multiple></label><p class="import-drop-hint">또는 이 카드 안에 파일을 끌어다 놓으세요. 여러 파일을 함께 등록할 수 있습니다.</p></section>
-<section class="import-card"><h2>계좌 입출금 내역</h2><p>전체 입출금이 포함된 계좌 거래내역 PDF 또는 엑셀을 등록하세요.</p><label>계좌 거래내역 선택<input type="file" data-import-kind="ACCOUNT_PDF" accept=".pdf,.xlsx,.xls,application/pdf,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel" multiple></label><p class="import-drop-hint">또는 이 카드 안에 파일을 끌어다 놓으세요. 여러 파일을 함께 등록할 수 있습니다.</p></section>
-<section class="import-card"><h2>세금계산서</h2><p>공급가액·세액이 있는 PDF·엑셀 또는 사진을 등록하세요.</p><label for="invoice-import-direction">세금계산서 구분</label><select id="invoice-import-direction"><option value="">자료의 매출·매입 구분 사용</option><option value="매입">매입 · 받은 세금계산서</option><option value="매출">매출 · 발행한 세금계산서</option></select><label>세금계산서 선택<input type="file" data-import-kind="TAX_INVOICE" accept=".pdf,.xlsx,.xls,.jpg,.jpeg,.png,application/pdf,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,image/jpeg,image/png" multiple></label><p class="import-drop-hint">또는 이 카드 안에 파일을 끌어다 놓으세요. 여러 파일을 함께 등록할 수 있습니다.</p></section>
-<section class="import-card"><h2>영수증 사진</h2><p>거래 옆에 붙일 영수증 사진·스캔 PDF를 등록하세요. 한 페이지에 영수증 한 장을 넣어 주세요.</p><label>영수증 사진 선택<input type="file" data-import-kind="RECEIPT_PHOTO" accept=".jpg,.jpeg,.png,.pdf,image/jpeg,image/png,application/pdf" multiple></label><p class="import-drop-hint">또는 이 카드 안에 파일을 끌어다 놓으세요. 여러 파일을 함께 등록할 수 있습니다.</p></section>
-</div>
-<p class="import-note">PDF·엑셀은 파일당 25MB, 사진은 10MB까지 등록할 수 있습니다. 카드·계좌 PDF는 글자를 선택할 수 있는 문서로, 엑셀은 XLSX·XLS로 준비해 주세요. 영수증 PDF는 스캔본도 가능하며 최대 20쪽입니다. PDF 최대 100쪽 · 엑셀 최대 100시트·시트당 100,000행.</p>
-<section class="ledger-section" aria-label="카드 과세유형과 부가세 검토"><div class="section-heading"><div><h2>카드 과세유형·부가세 검토</h2><p>자료 분석 후 실행하세요. 실제 조회는 국세청 연결 설정의 키를 사용합니다. 재분석 후에는 검토를 다시 실행해 주세요.</p></div></div><div class="import-toolbar"><label>조회 방식<select id="import-vat-mode"><option value="LIVE">국세청 실제 조회</option><option value="TEST">테스트 조회 · 가상 샘플용</option></select></label><button type="button" class="button" id="import-vat-review" disabled>카드 과세유형·부가세 검토</button></div></section>
 <div id="import-status" class="notice import-status" role="status" hidden></div>
 <section id="import-duplicates" class="import-duplicates" aria-labelledby="import-duplicate-title" hidden>
 <h2 id="import-duplicate-title">이미 등록된 파일</h2>
@@ -29,12 +21,38 @@
 <div id="import-duplicate-items"></div>
 </section>
 
+<div class="import-tabs" role="tablist" aria-label="자료 가져오기 작업"><button type="button" role="tab" id="import-tab-register" aria-controls="import-panel-register" aria-selected="true" tabindex="0" data-import-tab="register">자료 등록</button><button type="button" role="tab" id="import-tab-files" aria-controls="import-panel-files" aria-selected="false" tabindex="-1" data-import-tab="files">등록한 자료</button><button type="button" role="tab" id="import-tab-receipts" aria-controls="import-panel-receipts" aria-selected="false" tabindex="-1" data-import-tab="receipts">영수증 사진 연결</button><button type="button" role="tab" id="import-tab-duplicates" aria-controls="import-panel-duplicates" aria-selected="false" tabindex="-1" data-import-tab="duplicates">중복 검토</button></div>
+<div id="import-panel-register" class="import-panel" role="tabpanel" aria-labelledby="import-tab-register">
+<div class="import-grid">
+<section class="import-card"><h2>법인카드 내역</h2><p>법인카드의 승인·사용내역 PDF 또는 엑셀을 등록하세요.</p><label>카드 사용내역 선택<input type="file" data-import-kind="CARD_PDF" accept=".pdf,.xlsx,.xls,application/pdf,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel" multiple></label><p class="import-drop-hint">또는 이 카드 안에 파일을 끌어다 놓으세요. 여러 파일을 함께 등록할 수 있습니다.</p></section>
+<section class="import-card"><h2>계좌 입출금 내역</h2><p>전체 입출금이 포함된 계좌 거래내역 PDF 또는 엑셀을 등록하세요.</p><label>계좌 거래내역 선택<input type="file" data-import-kind="ACCOUNT_PDF" accept=".pdf,.xlsx,.xls,application/pdf,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel" multiple></label><p class="import-drop-hint">또는 이 카드 안에 파일을 끌어다 놓으세요. 여러 파일을 함께 등록할 수 있습니다.</p></section>
+<section class="import-card"><h2>세금계산서</h2><p>공급가액·세액이 있는 PDF·엑셀 또는 사진을 등록하세요.</p><label for="invoice-import-direction">세금계산서 구분</label><select id="invoice-import-direction"><option value="">자료의 매출·매입 구분 사용</option><option value="매입">매입 · 받은 세금계산서</option><option value="매출">매출 · 발행한 세금계산서</option></select><label>세금계산서 선택<input type="file" data-import-kind="TAX_INVOICE" accept=".pdf,.xlsx,.xls,.jpg,.jpeg,.png,application/pdf,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,image/jpeg,image/png" multiple></label><p class="import-drop-hint">또는 이 카드 안에 파일을 끌어다 놓으세요. 여러 파일을 함께 등록할 수 있습니다.</p></section>
+<section class="import-card"><h2>영수증 사진</h2><p>거래 옆에 붙일 영수증 사진·스캔 PDF를 등록하세요. 한 페이지에 영수증 한 장을 넣어 주세요.</p><label>영수증 사진 선택<input type="file" data-import-kind="RECEIPT_PHOTO" accept=".jpg,.jpeg,.png,.pdf,image/jpeg,image/png,application/pdf" multiple></label><p class="import-drop-hint">또는 이 카드 안에 파일을 끌어다 놓으세요. 여러 파일을 함께 등록할 수 있습니다.</p></section>
+</div>
+<p class="import-note">PDF·엑셀은 파일당 25MB, 사진은 10MB까지 등록할 수 있습니다. 카드·계좌 PDF는 글자를 선택할 수 있는 문서로, 엑셀은 XLSX·XLS로 준비해 주세요. 영수증 PDF는 스캔본도 가능하며 최대 20쪽입니다. PDF 최대 100쪽 · 엑셀 최대 100시트·시트당 100,000행.</p>
+<section class="ledger-section" aria-label="카드 과세유형과 부가세 검토"><div class="section-heading"><div><h2>카드 과세유형·부가세 검토</h2><p>자료 분석 후 실행하세요. 실제 조회는 국세청 연결 설정의 키를 사용합니다. 재분석 후에는 검토를 다시 실행해 주세요.</p></div></div><div class="import-toolbar"><label>조회 방식<select id="import-vat-mode"><option value="LIVE">국세청 실제 조회</option><option value="TEST">테스트 조회 · 가상 샘플용</option></select></label><button type="button" class="button" id="import-vat-review" disabled>카드 과세유형·부가세 검토</button></div></section>
+</div>
+<div id="import-panel-files" class="import-panel" role="tabpanel" aria-labelledby="import-tab-files" hidden>
+<section class="ledger-section" aria-labelledby="import-list-title">
+<div class="section-heading"><div><h2 id="import-list-title">등록한 자료 <span id="import-count">0개</span></h2><p>PDF·엑셀을 등록한 뒤 등록 자료 분석을 실행하세요. 이름이 달라도 내용이 완전히 같은 파일은 중복 등록하지 않으며, 기존 파일 정보를 안내합니다. 추출 확인사항은 월별 결과와 엑셀에 표시됩니다.</p></div></div>
+<div class="import-toolbar"><label>자료 종류<select id="import-kind-filter"><option value="">전체</option><option value="CARD_PDF">법인카드 내역</option><option value="ACCOUNT_PDF">계좌 입출금 내역</option><option value="TAX_INVOICE">세금계산서</option><option value="RECEIPT_PHOTO">영수증 사진</option></select></label></div>
+<div class="table-scroll"><table class="import-table"><thead><tr><th>파일명</th><th>자료 종류</th><th>쪽 수 / 크기</th><th>등록일시</th><th>처리 상태</th><th>자료 관리</th></tr></thead><tbody id="import-rows"></tbody></table></div>
+<p id="import-empty" class="import-empty">자료 목록을 불러오고 있습니다.</p>
+</section>
+</div>
+<div id="import-panel-receipts" class="import-panel" role="tabpanel" aria-labelledby="import-tab-receipts" hidden>
 <section class="ledger-section" aria-labelledby="receipt-link-title">
 <div class="section-heading"><div><h2 id="receipt-link-title">영수증 사진 연결</h2><p>카드 내역을 분석한 뒤 영수증을 읽으세요. 날짜·금액이 같은 후보가 한 건이면 자동 연결합니다. 승인번호가 다르거나 후보가 여러 건이면 직접 확인하세요. 사진은 금액·부가세 합산에 관여하지 않습니다.</p></div></div>
+<div class="receipt-month-controls" role="group" aria-label="영수증 조회 월 선택">
+<label for="receipt-link-month">조회 월</label><button type="button" class="button" id="receipt-link-month-previous" aria-label="영수증 이전 달">←</button><input type="month" id="receipt-link-month" min="1900-01" max="9999-12" required><button type="button" class="button" id="receipt-link-month-next" aria-label="영수증 다음 달">→</button><button type="button" class="button" id="receipt-link-month-current">이번 달</button></div>
+<div class="receipt-scope-controls" role="group" aria-label="영수증 조회 구분"><button type="button" class="button" id="receipt-link-scope-month" aria-pressed="true">선택한 월</button><button type="button" class="button" id="receipt-link-scope-unknown" aria-pressed="false">날짜 미확인·읽기 대기</button></div>
+<p class="import-note">연결된 영수증은 카드 거래일, 미연결 영수증은 인식된 거래일로 월을 구분합니다. 날짜 미확인·읽기 대기는 별도 목록에서 확인하세요. 영수증 읽기·연결은 조회 월과 관계없이 전체 읽기 대기 자료를 처리합니다.</p>
 <div class="receipt-link-controls"><button type="button" class="button primary" id="receipt-link-read">영수증 읽기·연결</button><button type="button" class="button" id="receipt-link-refresh">연결 새로고침</button><label>표시<select id="receipt-link-filter"><option value="all">전체 영수증</option><option value="pending">미연결·확인 대기</option></select></label><label>연결할 카드 검색<input id="receipt-link-search" placeholder="날짜, 거래처, 금액, 승인번호"></label></div>
-<p id="receipt-link-summary" aria-live="polite"></p><p id="receipt-link-status" role="status" aria-live="polite"></p><div id="receipt-link-items"></div>
+<p id="receipt-link-summary" aria-live="polite"></p><p id="receipt-link-status" role="status" aria-live="polite"></p><div id="receipt-link-items"></div><div class="receipt-pagination"><button type="button" class="button" id="receipt-link-previous">이전</button><span id="receipt-link-page" role="status" aria-live="polite"></span><button type="button" class="button" id="receipt-link-next">다음</button></div>
 <p>사진을 누르면 크게 볼 수 있습니다. PDF는 페이지별로 연결합니다. 직접 변경한 연결은 저장되며, 연결 해제 후에는 자동 연결 재검토를 눌러야 자동 연결을 다시 적용합니다. 엑셀 통합내역의 거래 아래에 사진 행이 접힌 상태로 포함됩니다. 왼쪽 +로 펼치면 오른쪽 끝에서 사진과 영수증 이름을 볼 수 있습니다.</p>
 </section>
+</div>
+<div id="import-panel-duplicates" class="import-panel" role="tabpanel" aria-labelledby="import-tab-duplicates" hidden>
 <section id="transaction-duplicates" class="ledger-section" aria-labelledby="transaction-duplicate-title">
 <h2 id="transaction-duplicate-title" tabindex="-1">거래 중복 의심 검토</h2>
 <p>등록 자료 분석 후 같은 종류의 다른 파일에서 거래일시·거래처·금액이 같은 거래를 찾습니다. 시각이 없으면 날짜까지만 비교합니다. 원본 거래처의 공백·문자 폭을 정리해 비교하며 적요 수정은 비교 기준을 바꾸지 않습니다.</p>
@@ -46,12 +64,8 @@
 <div id="transaction-duplicate-items"></div><p id="transaction-duplicate-empty">현재 표시 조건의 중복 의심 내역이 없습니다. 미분석 자료는 먼저 분석해 주세요.</p>
 <div class="row"><button type="button" id="transaction-duplicate-previous" class="button">이전</button><span id="transaction-duplicate-page"></span><button type="button" id="transaction-duplicate-next" class="button">다음</button></div>
 </section>
-<section class="ledger-section" aria-labelledby="import-list-title">
-<div class="section-heading"><div><h2 id="import-list-title">등록한 자료 <span id="import-count">0개</span></h2><p>PDF·엑셀을 등록한 뒤 등록 자료 분석을 실행하세요. 이름이 달라도 내용이 완전히 같은 파일은 중복 등록하지 않으며, 기존 파일 정보를 안내합니다. 추출 확인사항은 월별 결과와 엑셀에 표시됩니다.</p></div></div>
-<div class="import-toolbar"><label>자료 종류<select id="import-kind-filter"><option value="">전체</option><option value="CARD_PDF">법인카드 내역</option><option value="ACCOUNT_PDF">계좌 입출금 내역</option><option value="TAX_INVOICE">세금계산서</option><option value="RECEIPT_PHOTO">영수증 사진</option></select></label></div>
-<div class="table-scroll"><table class="import-table"><thead><tr><th>파일명</th><th>자료 종류</th><th>쪽 수 / 크기</th><th>등록일시</th><th>처리 상태</th><th>자료 관리</th></tr></thead><tbody id="import-rows"></tbody></table></div>
-<p id="import-empty" class="import-empty">자료 목록을 불러오고 있습니다.</p>
-</section></section>
+</div>
+</section>
 <dialog id="import-duplicate-dialog" aria-labelledby="import-duplicate-dialog-title" aria-describedby="import-duplicate-dialog-help">
 <div class="dialog-heading"><h2 id="import-duplicate-dialog-title" tabindex="-1">이미 등록된 파일이 있습니다</h2><button type="button" class="icon-button" data-close-duplicate-dialog aria-label="중복 안내 닫기">×</button></div>
 <div class="import-duplicate-dialog-content"><p id="import-duplicate-dialog-summary"></p><p id="import-duplicate-dialog-help">내용이 같은 파일은 추가하지 않았습니다. 기존 자료는 그대로 유지됩니다. 팝업을 닫아도 화면의 중복 안내에서 다시 확인할 수 있습니다.</p><div id="import-duplicate-dialog-items"></div></div>

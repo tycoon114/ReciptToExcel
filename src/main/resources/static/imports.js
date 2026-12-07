@@ -24,6 +24,14 @@ window.ImportHome=(()=>{
     window.scrollTo(0,0);
     window.dispatchEvent(new CustomEvent("workspace-view",{detail:view}));
   }
+  function showTab(name){
+    if(!el("import-panel-"+name))return;
+    for(const button of document.querySelectorAll("[data-import-tab]")){
+      const active=button.dataset.importTab===name;
+      button.setAttribute("aria-selected",String(active));button.tabIndex=active?0:-1;
+      el("import-panel-"+button.dataset.importTab).hidden=!active;
+    }
+  }
   function render(){
     const blocked=busy||receiptBusy;
     const body=el("import-rows");body.replaceChildren();
@@ -100,6 +108,7 @@ window.ImportHome=(()=>{
     const existing=entries.find(entry=>entry.id===id);
     if(!existing){message("기존 자료가 현재 등록 목록에 없습니다. 삭제되었는지 확인해 주세요.",true);return;}
     if(el("import-home").hidden)showView("imports");
+    showTab("files");
     el("import-kind-filter").value=existing.kind;
     clearTimeout(highlightTimer);highlightedId=id;render();
     const row=Array.from(el("import-rows").rows).find(item=>item.dataset.importId===id);
@@ -247,6 +256,19 @@ window.ImportHome=(()=>{
     });
   }
   function init(){
+    const tabs=Array.from(document.querySelectorAll("[data-import-tab]"));
+    tabs.forEach((button,index)=>{
+      button.addEventListener("click",()=>showTab(button.dataset.importTab));
+      button.addEventListener("keydown",event=>{
+        let next=index;
+        if(event.key==="ArrowRight")next=(index+1)%tabs.length;
+        else if(event.key==="ArrowLeft")next=(index+tabs.length-1)%tabs.length;
+        else if(event.key==="Home")next=0;
+        else if(event.key==="End")next=tabs.length-1;
+        else return;
+        event.preventDefault();showTab(tabs[next].dataset.importTab);tabs[next].focus();
+      });
+    });
     window.addEventListener("receipt-links-busy",event=>{receiptBusy=event.detail;lock(busy);});
     window.addEventListener("receipt-links-updated",render);
     for(const name of ["transaction-duplicates-changed","annotations-saved","card-cancellations-changed"])
@@ -288,6 +310,6 @@ window.ImportHome=(()=>{
     });
     refresh().catch(error=>message("자료 목록을 불러오지 못했습니다. "+error.message,true));
   }
-  return {init,showView,getDocuments:()=>analysisDocuments};
+  return {init,showView,showTab,getDocuments:()=>analysisDocuments};
 })();
 ImportHome.init();

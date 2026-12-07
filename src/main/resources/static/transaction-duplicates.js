@@ -37,6 +37,7 @@ window.TransactionDuplicates=(()=>{
     el("transaction-duplicate-kind").value="";
     el("transaction-duplicate-filter").value="pending";page=0;render();
     ImportHome.showView("imports");
+    ImportHome.showTab("duplicates");
     el("transaction-duplicate-title").focus();
     el("transaction-duplicates").scrollIntoView({block:"start"});
   }
