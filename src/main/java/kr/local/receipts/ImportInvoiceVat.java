@@ -38,7 +38,7 @@ final class ImportInvoiceVat {
             return review("PURPOSE_CONFLICT","적요·메모에 공제 제외 또는 별도 검토가 필요한 내용이 있습니다. 선택한 사용 목적과 대조해 주세요.");
         if(!text(row.warning()).isBlank())return review("SOURCE_WARNING","원본 추출 확인사항이 남아 있습니다: "+row.warning());
         return result("CANDIDATE","공제 후보",row.vat(),"PURCHASE_BUSINESS",
-                "매입 구분·기재 세액·금액 검증과 입력한 업무용 목적에 근거한 후보입니다. 공급받는 자, 적법한 발급·사업 귀속·면세사업 관련 여부 등은 원본과 세무사 확인이 필요합니다. 카드 증빙과의 중복 공제는 아직 대조하지 않았습니다.");
+                "매입 구분·기재 세액·금액 검증과 입력한 업무용 목적에 근거한 후보입니다. 공급받는 자, 적법한 발급·사업 귀속·면세사업 관련 여부 등은 원본과 세무사 확인이 필요합니다. 카드 증빙과의 중복 공제 조정은 별도 중복 공제 검토 결과를 적용합니다.");
     }
     private static String text(String value){return Objects.toString(value,"");}
     private static Review review(String rule,String reason){return result("REVIEW","검토 필요",null,rule,reason);}

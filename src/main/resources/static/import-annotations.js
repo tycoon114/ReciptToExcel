@@ -11,7 +11,7 @@ window.ImportAnnotationsEditor=(()=>{
     return documents.filter(source=>labels[source.file.kind]).flatMap(source=>{
       const taxes=new Map((source.analysis.cardReviews || []).map(tax=>[tax.page+"/"+tax.line+"/"+(tax.sheet || ""),tax]));
       return source.analysis.rows.filter(row=>row.date.startsWith(month+"-")).map(row=>({file:source.file,row,
-        invoiceTax:source.invoiceReviews?.[row.annotationKey],value:source.annotations?.[row.annotationKey],duplicate:source.duplicateReviews?.[row.annotationKey],cancellation:source.cancellationReviews?.[row.annotationKey],tax:taxes.get(row.page+"/"+row.line+"/"+(row.sheet || ""))}));
+        cross:source.vatDuplicateReviews?.[row.annotationKey],invoiceTax:source.invoiceReviews?.[row.annotationKey],value:source.annotations?.[row.annotationKey],duplicate:source.duplicateReviews?.[row.annotationKey],cancellation:source.cancellationReviews?.[row.annotationKey],tax:taxes.get(row.page+"/"+row.line+"/"+(row.sheet || ""))}));
     }).sort((a,b)=>a.row.date.localeCompare(b.row.date)||a.file.name.localeCompare(b.file.name));
   }
   function values(item){return drafts.get(key(item)) || {purpose:item.value?.purpose || "",businessRelation:item.value?.businessRelation || "미확인",memo:item.value?.memo || "",description:item.value?.description ?? item.row.description ?? ""};}
@@ -61,7 +61,7 @@ window.ImportAnnotationsEditor=(()=>{
       const review=item.invoiceTax?`${item.invoiceTax.label} · ${item.invoiceTax.reason}`:item.tax?`${item.tax.review.label} · ${item.tax.displayReason || item.tax.review.reason}`:
         item.file.kind==="CARD_PDF"?"보완 후 재검토 · 과세유형 미조회 시 국세청 조회가 추가로 필요합니다.":
         item.file.kind==="TAX_INVOICE"?"사용 목적·업무 관련성을 저장하면 매입 부가세를 재검토합니다.":"보완 정보 저장 · 계좌 금액에서 부가세를 추가로 계산하지 않습니다.";
-      textCell(tr,(item.duplicate?item.duplicate.label+" · ":"")+(item.cancellation?item.cancellation.label+" · ":"")+review);textCell(tr,item.file.name+" · "+(row.sheet || row.page+"쪽")+" · "+row.line+"행");body.append(tr);
+      textCell(tr,(item.cross?item.cross.label+' · ':'')+(item.duplicate?item.duplicate.label+" · ":"")+(item.cancellation?item.cancellation.label+" · ":"")+review);textCell(tr,item.file.name+" · "+(row.sheet || row.page+"쪽")+" · "+row.line+"행");body.append(tr);
     }
     el("annotations-page").textContent=`${selected.length}건 · ${page+1}/${pages}페이지`;
     updateActions();

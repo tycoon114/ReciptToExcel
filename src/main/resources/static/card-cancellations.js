@@ -4,13 +4,14 @@ window.CardCancellationReview=(()=>{
   let saving=false,lastDocuments=[],lastMonth="";
   const key=(doc,row)=>doc.file.id+"/"+row.annotationKey;
   const review=(doc,row)=>doc.cancellationReviews?.[row.annotationKey];
-  const effective=(doc,row,tax)=>review(doc,row)?review(doc,row).effectiveVat:(tax?.candidateVat??null);
+  const effective=(doc,row,tax)=>doc.vatDuplicateReviews?.[row.annotationKey]?doc.vatDuplicateReviews[row.annotationKey].effectiveVat:(review(doc,row)?review(doc,row).effectiveVat:(tax?.candidateVat??null));
   function base(row,tax){
     if((row.amount??0)<0 || /취소|환불/.test(row.type || ""))return 0;
     if(tax?.candidateVat!=null)return tax.candidateVat;
     return ["NON_DEDUCTIBLE","NO_VAT"].includes(tax?.review?.code)?0:null;
   }
   function needsReview(doc,row,tax){
+    if(doc.vatDuplicateReviews?.[row.annotationKey]?.needsReview)return true;
     const item=review(doc,row);
     if(item?.needsReview)return true;
     if(item && ["FULL_LINKED","PARTIAL_LINKED","ORIGINAL_LINKED"].includes(item.status) && item.effectiveVat!=null)return false;

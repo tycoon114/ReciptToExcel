@@ -271,7 +271,7 @@ window.ImportHome=(()=>{
     });
     window.addEventListener("receipt-links-busy",event=>{receiptBusy=event.detail;lock(busy);});
     window.addEventListener("receipt-links-updated",render);
-    for(const name of ["transaction-duplicates-changed","annotations-saved","card-cancellations-changed"])
+    for(const name of ["transaction-duplicates-changed","annotations-saved","card-cancellations-changed","vat-duplicates-changed"])
       window.addEventListener(name,event=>{
         ++loadRevision;analysisDocuments=event.detail;analyses=new Map(event.detail.map(doc=>[doc.file.id,doc.analysis]));render();
         window.dispatchEvent(new CustomEvent("imports-analysis-changed",{detail:analysisDocuments}));

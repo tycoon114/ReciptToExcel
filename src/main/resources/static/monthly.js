@@ -32,6 +32,7 @@ window.MonthlyResults = (() => {
     renderAmountValidation(valid);
     CardCancellationReview.render(valid?documents:[],valid?monthInput.value:"");
     InvoiceVatReview.render(valid?documents:[],valid?monthInput.value:"");
+    VatDuplicateReview.renderMonthly(valid?documents:[],valid?monthInput.value:"");
     const kindRows = kind => documents.filter(sourceDocument=> sourceDocument.file.kind === kind && sourceDocument.analysis.analyzedAt)
       .flatMap(sourceDocument=> sourceDocument.analysis.rows.filter(row=>TransactionDuplicates.included(sourceDocument,row))).filter(row => valid && row.date.startsWith(monthInput.value + "-"));
     function amount(id, kind, key) {
@@ -69,7 +70,7 @@ window.MonthlyResults = (() => {
     for(const item of cardItems.slice(0,200)){
       const tax=item.tax,row=item.row,tr=document.createElement("tr");
       const values=[row.date,row.party,tax?.lookup?.taxType || "미조회",money(row.vat),!item.included || CardCancellationReview.effective(item.doc,row,tax)==null?"—":money(CardCancellationReview.effective(item.doc,row,tax)),
-        item.cancellation?.label || tax?.review?.label || "미조회",(item.cancellation?item.cancellation.reason+(item.cancellation.role==="ORIGINAL" && tax?" / 원거래 검토: "+(tax.displayReason || tax.review.reason):""):null) || tax?.displayReason || tax?.review?.reason || "카드 과세유형·부가세 검토를 실행해 주세요.",tax?(tax.mode==="TEST"?"테스트 조회":tax.mode==="LIVE"?"국세청 실제 조회":"미조회"):"미조회",item.annotation?.purpose || "—",item.annotation?.businessRelation || "미입력",item.annotation?.memo || "—",item.annotation?.description ?? row.description ?? "—",item.duplicate?.label || "집계 포함"];
+        item.doc.vatDuplicateReviews?.[row.annotationKey]?.label || item.cancellation?.label || tax?.review?.label || "미조회",item.doc.vatDuplicateReviews?.[row.annotationKey]?.reason || (item.cancellation?item.cancellation.reason+(item.cancellation.role==="ORIGINAL" && tax?" / 원거래 검토: "+(tax.displayReason || tax.review.reason):""):null) || tax?.displayReason || tax?.review?.reason || "카드 과세유형·부가세 검토를 실행해 주세요.",tax?(tax.mode==="TEST"?"테스트 조회":tax.mode==="LIVE"?"국세청 실제 조회":"미조회"):"미조회",item.annotation?.purpose || "—",item.annotation?.businessRelation || "미입력",item.annotation?.memo || "—",item.annotation?.description ?? row.description ?? "—",item.duplicate?.label || "집계 포함"];
       values.forEach(value=>{const cell=document.createElement("td");cell.textContent=value;tr.append(cell);});body.append(tr);
     }
     el("results-vat-empty").hidden=cardItems.length>0;
@@ -227,6 +228,7 @@ window.MonthlyResults = (() => {
     el("results-next").addEventListener("click", () => moveMonth(1));
     el("results-current").addEventListener("click", () => setMonth(now.getFullYear(), now.getMonth() + 1));
     el("results-import").addEventListener("click", () => ImportHome.showView("imports"));
+    window.addEventListener("vat-duplicates-changed",event=>{++revision;documents=event.detail;render();});
     window.addEventListener("annotations-saved",event=>{++revision;documents=event.detail;render();});
     window.addEventListener("card-cancellations-changed",event=>{++revision;documents=event.detail;render();});
     window.addEventListener("transaction-duplicates-changed",event=>{++revision;documents=event.detail;render();});

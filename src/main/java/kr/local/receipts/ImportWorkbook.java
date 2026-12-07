@@ -17,8 +17,8 @@ final class ImportWorkbook {
                     new Object[]{"조회 범위", month.isEmpty() ? "등록 자료 전체" : month + " · 자료별 거래일/작성일 기준"},
                     new Object[]{"자료 성격", "PDF·엑셀 원본에서 추출한 대조용 내역 · 원본 확인 후 사용"},
                     new Object[]{"통합내역", "카드·계좌·세금계산서를 날짜순으로 모은 내역 · 자료별 시트는 개발 대조용"},
-                    new Object[]{"합산 기준", "통합내역과 자료별 시트는 집계 포함 행만 출력 · 보류·중복 제외는 중복검토에 보관 · 자료 종류 간 거래 연결은 후속 단계"},
-                    new Object[]{"부가세", "카드와 매입 세금계산서 공제 후보를 별도 소계로 표시 · 자료 종류 간 중복 공제 대조 전 · 세무사 확인 필요"},
+                    new Object[]{"합산 기준", "통합내역과 자료별 시트는 집계 포함 행만 출력 · 보류·중복 제외는 중복검토에 보관 · 카드·매입 세금계산서 중복 공제는 별도 검토"},
+                    new Object[]{"부가세", "카드와 매입 세금계산서 공제 후보를 별도 소계로 표시 · 중복 공제 보류·제외 반영 · 세무사 확인 필요"},
                     new Object[]{"테스트 조회", "조회구분이 테스트 조회인 행은 가상 응답을 사용한 개발 자료"},
                     new Object[]{"금액 검증", "카드・세금계산서의 공급가액＋부가세＝합계금액 확인 · 차이는 원본 통화 기준 · 일치해도 공제 가능을 뜻하지 않습니다."},
                     new Object[]{"빈칸", "확인하지 못했거나 원본에 없는 값 · 0원과 구분"},
@@ -108,6 +108,8 @@ final class ImportWorkbook {
                             }
                         }
                     }
+                    var vatDuplicate=ImportVatDuplicates.review(document,row);
+                    if(vatDuplicate!=null){tax[4]=vatDuplicate.effectiveVat();tax[3]=vatDuplicate.label();tax[5]=vatDuplicate.reason();}
                     if (!aggregate) tax[4] = null;
                     if (aggregate && file.kind() == ImportFiles.Kind.CARD_PDF) {
                         cardCount++;
@@ -120,10 +122,10 @@ final class ImportWorkbook {
                             beforeCancellation+=base==null?0:base;
                             cancellationAdjustment+=cancellation==null || cancellation.adjustmentVat()==null?0:cancellation.adjustmentVat();
                             cancellationHeld+=cancellation==null || cancellation.heldVat()==null?0:cancellation.heldVat();
-                            Long effective=ImportCardCancellations.effective(document,row,cardTax);
+                            Long effective=ImportVatDuplicates.effective(document,row,ImportCardCancellations.effective(document,row,cardTax));
                             candidateTotal+=effective==null?0:effective;
                         }
-                        if(ImportCardCancellations.needsReview(document,row,cardTax))pending++;
+                        if(ImportCardCancellations.needsReview(document,row,cardTax)||vatDuplicate!=null&&vatDuplicate.needsReview())pending++;
                         if (cardTax != null) {
                             reviewed++;
                             if ("TEST".equals(cardTax.mode())) tested++; else if ("LIVE".equals(cardTax.mode())) live++;
@@ -148,7 +150,7 @@ final class ImportWorkbook {
                     if (aggregate && file.kind() == ImportFiles.Kind.TAX_INVOICE) invoices.add(append(new Object[]{row.type(), row.date(), row.party(),
                             row.businessNumber(), row.reference(), row.originalReference(), row.supply(), row.vat(), row.amount(), effectiveDescription,
                             row.warning(), file.name(), location(row), file.id()}, append(append(append(amountCells(row, file.kind()), supplement), duplicateCells),
-                                    new Object[]{invoiceTax.label(),invoiceTax.candidateVat(),invoiceTax.reason(),invoiceTax.ruleVersion()})));
+                                    new Object[]{tax[3],tax[4],tax[5],invoiceTax.ruleVersion()})));
                 }
             }
             cancellationPending=pendingCancellationLinks.size();
@@ -162,13 +164,13 @@ final class ImportWorkbook {
                     new Object[]{"조회 출처", "테스트 " + tested + "건 / 실제 " + live + "건", tested > 0 ? "테스트 응답 포함 · 실제 신고·제출용 금액이 아닙니다." : "실제 조회 여부와 검토 사유를 거래별로 확인하세요."},
                     new Object[]{"카드 거래", cardCount, "월 범위 내 등록 카드 내역 건수"},
                     new Object[]{"카드 부가세 합계 (원)", cardCount == 0 || cardCount == unknownCurrency + missingVat ? null : vatTotal, "원화로 확인된 원본 기재 세액 · 취소·검토 필요 포함"},
-                    new Object[]{"공제 후보 세액 (원)", reviewed == 0 ? null : candidateTotal, "취소 조정 후·검토 보류 제외 카드 공제 후보 소계 · 최종 환급액 아님"},
+                    new Object[]{"공제 후보 세액 (원)", reviewed == 0 ? null : candidateTotal, "취소·중복 공제 조정 후 카드 소계 · 최종 환급액 아님"},
                     new Object[]{"불공제 분류 세액 (원)", reviewed == 0 ? null : excludedTotal, "불공제로 분류된 원화 카드 세액 · 최종 판단은 검토 필요"},
                     new Object[]{"검토 필요 / 미조회 (건)", pending, "세액·사업자번호·용도 등 추가 확인 대상"},
                     new Object[]{"원화 세액 미기재 (건)", missingVat, "부가세 합계에 포함되지 않음 · 0원과 구분"},
                     new Object[]{"원화 미확인 (건)", unknownCurrency, "금액 집계 제외 · 통화 확인 필요"},
                     new Object[]{"최종 납부 / 환급 예상액", "산정 전", "매출세액·매입 공제 검토·증빙 중복 제거 등을 반영한 최종 계산은 아직 제공하지 않습니다."},
-                    new Object[]{"세금계산서", "요약 합산 제외", "카드와 중복 공제를 방지하기 위해 거래 연결·공제 검토 전에는 합산하지 않습니다."}));
+                    new Object[]{"세금계산서", "요약 합산 제외", "아래 매입 공제 후보 소계와 중복 조정 후 합계에서 확인하세요. 원본 거래금액을 카드 사용액과 합산하지 않습니다."}));
             summary.add(new Object[]{"취소 조정 전 공제 후보 (원)",reviewed==0?null:beforeCancellation,"집계 대상 원거래의 공제 후보"});
             summary.add(new Object[]{"취소 조정 세액 (원)",cancellationAdjustment,"원거래 공제 후보를 취소 행에서 음수로 조정 · 사용액 중복 차감 없음"});
             summary.add(new Object[]{"취소 검토 보류 후보 (원)",cancellationHeld,"취소 세액 미확인·연결 미확정·세액 모순·복수 취소와 관련된 원거래 후보를 소계에서 보류"});
@@ -185,6 +187,7 @@ final class ImportWorkbook {
             }
             if(held.isEmpty())summary.add(new Object[]{"집계 보류 건수",0,"미결 중복 후보 없음"});
             summary.addAll(invoiceSummaryRows(documents,month));
+            summary.addAll(vatDuplicateSummary(documents,month));
             summary.addAll(registrationRows(documents, month));
             write(book, "부가세 요약", new String[]{"항목", "금액 / 건수", "산정 범위 / 안내"}, summary);
             vatDetails.sort(Comparator.comparing(row -> Objects.toString(row[0], "")));
@@ -199,6 +202,7 @@ final class ImportWorkbook {
             write(book, "처리현황", new String[]{"원본 파일", "자료 종류", "분석 상태", "범위 내 추출 건수", "분석일시", "확인 페이지", "안내", "자료 ID"}, states);
             write(book,"중복검토",new String[]{"자료 종류","거래일","시각","거래처","거래금액","입금액","출금액","통화","원본 파일","원본 위치","중복 검토","집계 반영","비교 대상","중복 검토 사유","중복 판단일시"},duplicateDetails);
             write(book,"취소환불 검토",new String[]{"취소일","거래처","취소금액","원본 취소 부가세","연결상태","원거래일","원사용액","원거래 위치","원거래 공제 후보","취소 조정 세액","원거래 검토 보류 후보","월간 검토","검토 사유","취소 원본 파일","취소 원본 위치","조정 후 남은 공제 후보"},cancellationDetails);
+            write(book,"중복공제 검토",new String[]{"자료 종류","거래일","거래처","사업자번호","합계금액","원본 부가세","조정 전 공제 후보","조정 후 공제 후보","중복 제외 세액","중복 공제 보류 후보","판단","검토 필요","검토 사유","원본 파일","원본 위치","비교 자료","판단일시"},vatDuplicateRows(documents,month));
             book.write(out);
             return out.toByteArray();
         }
@@ -209,21 +213,56 @@ final class ImportWorkbook {
                 .anyMatch(document -> document.analysis().rows().stream().anyMatch(row -> included(row, month) && ImportTransactionDuplicates.included(document,row)));
     }
 
+    private static List<Object[]> vatDuplicateRows(List<ImportAnalysis.Document> documents,String month) {
+        var output=new ArrayList<Object[]>();var locations=new HashMap<String,String>();var groups=new HashMap<String,List<String>>();
+        for(var doc:documents)for(var row:doc.analysis().rows()){
+            locations.put(ImportVatDuplicates.member(doc,row),doc.file().name()+" / "+location(row)+" / "+row.line()+"행");
+            var review=ImportVatDuplicates.review(doc,row);if(review!=null&&!review.members().isEmpty())groups.put(review.groupId(),review.members());
+        }
+        for(var doc:documents)for(var row:doc.analysis().rows()){
+            var review=ImportVatDuplicates.review(doc,row);if(review==null||!included(row,month))continue;
+            output.add(new Object[]{label(doc.file().kind()),row.date(),row.party(),row.businessNumber(),row.amount(),row.vat(),review.baseVat(),review.effectiveVat(),
+                review.excludedVat(),review.heldVat(),review.label(),review.needsReview()?"필요":"",review.reason(),doc.file().name(),location(row),
+                groups.getOrDefault(review.groupId(),List.of()).stream().filter(key->!key.equals(ImportVatDuplicates.member(doc,row))).limit(20).map(key->locations.getOrDefault(key,key)).collect(java.util.stream.Collectors.joining(" / "))+(groups.getOrDefault(review.groupId(),List.of()).size()>21?" / 나머지 비교 행은 이 시트의 같은 판단 내역에서 확인":""),review.decidedAt()});
+        }
+        return output;
+    }
+    private static List<Object[]> vatDuplicateSummary(List<ImportAnalysis.Document> documents,String month) {
+        long excluded=0,held=0,total=0;var pending=new HashSet<String>();
+        for(var doc:documents){
+          var taxes=new HashMap<String,ImportAnalysis.CardReview>();
+          for(var tax:doc.analysis().cardReviews())taxes.put(reviewKey(tax.page(),tax.line(),tax.sheet()),tax);
+          for(var row:doc.analysis().rows()){
+            if(!included(row,month)||!ImportTransactionDuplicates.included(doc,row)||!"KRW".equals(row.currency()))continue;
+            if(doc.file().kind()!=ImportFiles.Kind.CARD_PDF&&!(doc.file().kind()==ImportFiles.Kind.TAX_INVOICE&&"매입".equals(row.type())))continue;
+            var cross=ImportVatDuplicates.review(doc,row);
+            Long base;
+            if(doc.file().kind()==ImportFiles.Kind.TAX_INVOICE)base=ImportInvoiceVat.evaluate(doc,row).candidateVat();
+            else {var tax=taxes.get(reviewKey(row.page(),row.line(),row.sheet()));base=ImportCardCancellations.effective(doc,row,tax);}
+            Long value=ImportVatDuplicates.effective(doc,row,base);total+=value==null?0:value;
+            if(cross!=null){excluded+=cross.excludedVat()==null?0:cross.excludedVat();held+=cross.heldVat()==null?0:cross.heldVat();if(cross.needsReview())pending.add(cross.groupId());}
+          }
+        }
+        return List.of(new Object[]{"중복 공제 조정 후 공제 후보 합계 (원)",total,"카드 + 매입 세금계산서 조정 후 소계 · 미확인 추가 후보 보류 · 환급 확정액 아님"},
+            new Object[]{"중복 제외 세액 (원)",excluded,"다른 증빙에서 한 번 반영하여 제외한 후보 · 불공제와 별도"},
+            new Object[]{"중복 공제 보류 후보 (원)",held,"미확인·나중에 확인 또는 세액·용도·취소 검토로 보류한 후보 · 불공제와 별도"},
+            new Object[]{"중복 공제 검토 필요 (건)",pending.size(),"카드·매입 세금계산서 비교 묶음 수 · 중복공제 검토 시트에서 확인"});
+    }
     private static List<Object[]> invoiceSummaryRows(List<ImportAnalysis.Document> documents,String month) {
         long count=0,vat=0,candidate=0,excluded=0,pending=0,missing=0,unknown=0;
         for(var doc:documents)if(doc.file().kind()==ImportFiles.Kind.TAX_INVOICE)for(var row:doc.analysis().rows()) {
             if(!included(row,month)||!ImportTransactionDuplicates.included(doc,row))continue;
             var review=ImportInvoiceVat.evaluate(doc,row);
-            if("REVIEW".equals(review.code()))pending++;
+            if("REVIEW".equals(review.code())||ImportVatDuplicates.review(doc,row)!=null&&ImportVatDuplicates.review(doc,row).needsReview())pending++;
             if(!"매입".equals(row.type()))continue;
             count++;if(row.vat()==null)missing++;
             if(!"KRW".equals(row.currency())){unknown++;continue;}
-            vat+=row.vat()==null?0:row.vat();candidate+=review.candidateVat()==null?0:review.candidateVat();
+            vat+=row.vat()==null?0:row.vat();Long effective=ImportVatDuplicates.effective(doc,row,review.candidateVat());candidate+=effective==null?0:effective;
             if("NON_DEDUCTIBLE".equals(review.code())&&row.vat()!=null)excluded+=row.vat();
         }
         return List.of(new Object[]{"매입 세금계산서 건수",count,"집계 포함 매입만 · 매출 제외"},
                 new Object[]{"매입 세금계산서 원본 부가세 합계 (원)",vat,"기재 원화 세액 · 세액 미기재 "+missing+"건 / 외화·통화 미확인 "+unknown+"건"},
-                new Object[]{"매입 세금계산서 공제 후보 소계 (원)",candidate,"카드 소계와 별도 · 카드·세금계산서 간 중복 공제 대조 전 · 환급 확정 아님"},
+                new Object[]{"매입 세금계산서 공제 후보 소계 (원)",candidate,"카드 소계와 별도 · 중복 공제 보류·제외 반영 · 환급 확정 아님"},
                 new Object[]{"매입 세금계산서 불공제 검토 세액 (원)",excluded,"개인용·거래처 식사·접대 등 입력에 따른 제외 세액"},
                 new Object[]{"세금계산서 검토 필요 (건)",pending,"사용 목적·업무 관련성·금액·구분·수정 여부 등 확인"});
     }

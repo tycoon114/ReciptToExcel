@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="ko">
 <!-- 정적 화면 골격입니다. 실제 장부 데이터와 버튼 동작은 app.js가 연결합니다. -->
-<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>자료 가져오기 | ReceiptToExcel</title><link rel="stylesheet" href="/app.css"><script src="/bookkeeping.js" defer></script><script src="/duplicates.js" defer></script><script src="/nts.js" defer></script><script src="/nts-settings.js" defer></script><script src="/document-forms.js" defer></script><script src="/invoices.js" defer></script><script src="/app.js" defer></script><link rel="stylesheet" href="/imports.css"><script src="/transaction-duplicates.js" defer></script><script src="/imports.js" defer></script><link rel="stylesheet" href="/receipt-links.css"><script src="/receipt-links.js" defer></script><link rel="stylesheet" href="/monthly.css"><script src="/card-cancellations.js" defer></script><script src="/invoice-vat.js" defer></script><script src="/monthly.js" defer></script><script src="/import-annotations.js" defer></script></head>
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>자료 가져오기 | ReceiptToExcel</title><link rel="stylesheet" href="/app.css"><script src="/bookkeeping.js" defer></script><script src="/duplicates.js" defer></script><script src="/nts.js" defer></script><script src="/nts-settings.js" defer></script><script src="/document-forms.js" defer></script><script src="/invoices.js" defer></script><script src="/app.js" defer></script><link rel="stylesheet" href="/imports.css"><script src="/transaction-duplicates.js" defer></script><script src="/imports.js" defer></script><link rel="stylesheet" href="/receipt-links.css"><script src="/receipt-links.js" defer></script><link rel="stylesheet" href="/monthly.css"><script src="/card-cancellations.js" defer></script><script src="/invoice-vat.js" defer></script><script src="/vat-duplicates.js" defer></script><script src="/monthly.js" defer></script><script src="/import-annotations.js" defer></script></head>
 <body>
 <!-- 탐색 메뉴와 실행 방식 안내: 이 화면은 로컬 장부를 사용하는 단일 작업 공간입니다. -->
 <aside class="sidebar">
@@ -53,6 +53,11 @@
 </section>
 </div>
 <div id="import-panel-duplicates" class="import-panel" role="tabpanel" aria-labelledby="import-tab-duplicates" hidden>
+<section class="ledger-section" aria-labelledby="vat-duplicate-title"><h2 id="vat-duplicate-title">카드·매입 세금계산서 중복 공제 검토</h2>
+<p>원본 두 행과 사용액은 유지하고 공제 후보만 조정합니다. 같은 날짜·원화 합계금액에 사업자번호 또는 거래처명이 맞는 후보입니다. 날짜가 다른 결제·월 합산·분할 결제는 자동 대조하지 않습니다. 미확인 건은 먼저 등록한 자료의 후보만 유지합니다.</p>
+<div class="row"><label>표시 <select id="vat-duplicate-filter"><option value="pending">검토 필요</option><option value="all">판단 완료 포함 전체</option></select></label><button type="button" class="button" id="vat-duplicate-refresh">새로고침</button></div>
+<p id="vat-duplicate-summary" role="status"></p><p id="vat-duplicate-message" role="status" aria-live="polite"></p><div id="vat-duplicate-items"></div>
+<div class="row"><button type="button" class="button" id="vat-duplicate-previous">이전</button><span id="vat-duplicate-page"></span><button type="button" class="button" id="vat-duplicate-next">다음</button></div></section>
 <section id="transaction-duplicates" class="ledger-section" aria-labelledby="transaction-duplicate-title">
 <h2 id="transaction-duplicate-title" tabindex="-1">거래 중복 의심 검토</h2>
 <p>등록 자료 분석 후 같은 종류의 다른 파일에서 거래일시·거래처·금액이 같은 거래를 찾습니다. 시각이 없으면 날짜까지만 비교합니다. 원본 거래처의 공백·문자 폭을 정리해 비교하며 적요 수정은 비교 기준을 바꾸지 않습니다.</p>
@@ -82,7 +87,7 @@
 <label for="results-month">조회 월</label><button type="button" id="results-previous" class="button" aria-label="이전 달">←</button><input id="results-month" type="month" min="1900-01" max="9999-12" required><button type="button" id="results-next" class="button" aria-label="다음 달">→</button><button type="button" id="results-current" class="button">이번 달</button>
 </div>
 <div class="row results-view-actions"><button type="button" id="results-edit-annotations" class="button primary" disabled>사용 목적·업무 관련성 입력</button><button type="button" id="results-test-lookup" class="button" disabled>테스트 조회 적용</button><button type="button" id="results-clear-test-lookup" class="button" disabled>테스트 조회 비우기</button><span class="results-note">선택한 조회 월의 10일자로 카드·계좌·세금계산서 테스트 내역을 생성합니다. 반복 적용은 같은 달의 테스트 내역을 교체하며, 테스트 조회 비우기로 제거할 수 있습니다.</span></div><div id="results-error" class="notice error" role="alert" hidden></div><label for="results-export-scope">엑셀 범위</label><select id="results-export-scope" class="results-export-scope"><option value="all">등록 자료 전체</option><option value="month">선택한 월</option></select><h2 id="results-period" class="results-period" aria-live="polite"></h2>
-<p class="results-note">자료별 사용일·입출금일·작성일 기준입니다. 금액은 추출된 원화 행의 합계입니다. 누락·통화 미확인 행과 처리현황을 확인해 주세요. 카드 부가세 검토는 별도 실행하며, 거래 간 대조는 준비 중이며, 영수증은 자료 가져오기에서 카드 거래에 연결할 수 있습니다.</p>
+<p class="results-note">자료별 사용일·입출금일·작성일 기준입니다. 금액은 추출된 원화 행의 합계입니다. 누락·통화 미확인 행과 처리현황을 확인해 주세요. 카드 부가세 검토는 별도 실행하며, 카드·매입 세금계산서 중복 공제는 중복 검토에서 확인하며, 영수증은 자료 가져오기에서 카드 거래에 연결할 수 있습니다.</p>
 <section class="results-section" aria-labelledby="results-registration-title">
 <h2 id="results-registration-title">자료별 등록 현황</h2>
 <p class="results-note">등록 자료 없음은 실제 거래가 없다는 뜻이 아닙니다. 일부 자료가 없어도 엑셀을 만들 수 있으며, 선택한 월에 추출된 거래 내역이 하나도 없을 때만 월별 다운로드가 제한됩니다. 전체 등록 파일 수는 다른 달의 자료도 포함합니다.</p>
@@ -111,11 +116,14 @@
 <section class="results-section" aria-labelledby="results-tax-title">
 <h2 id="results-tax-title">카드 부가세 검토</h2><p class="results-note" id="results-vat-source"></p>
 <div class="results-grid results-tax"><article class="result-card"><h3>원본 부가세 합계</h3><strong id="results-vat-total">—</strong><p id="results-vat-total-note">원본 기재 세액 합계</p></article>
-<article class="result-card"><h3>조정 후 공제 후보 소계</h3><strong id="results-vat-candidate">—</strong><p>전액 취소 조정·취소 검토 보류 반영 / 환급 확정액 아님</p></article>
+<article class="result-card"><h3>조정 후 공제 후보 소계</h3><strong id="results-vat-candidate">—</strong><p>취소·중복 공제 조정 반영 / 환급 확정액 아님</p></article>
 <article class="result-card"><h3>불공제 검토 세액</h3><strong id="results-vat-excluded">—</strong><p>제외 사유가 확인된 세액</p></article>
 <article class="result-card"><h3>검토 필요</h3><strong id="results-vat-pending">—</strong><p>사업자 미조회·판단 보류 내역</p></article>
 </div>
 </section>
+<section class="results-section" aria-labelledby="results-vat-duplicate-title"><h2 id="results-vat-duplicate-title">카드·매입 세금계산서 중복 공제 조정</h2>
+<div class="results-grid"><article class="result-card"><h3>중복 조정 후 공제 후보 합계</h3><strong id="results-vat-combined">—</strong><p>카드 + 매입 세금계산서 / 환급 확정액 아님</p></article><article class="result-card"><h3>중복 제외 세액</h3><strong id="results-vat-duplicate-excluded">—</strong><p>다른 증빙에서 한 번 반영 / 불공제와 별도</p></article><article class="result-card"><h3>중복 공제 보류 후보</h3><strong id="results-vat-duplicate-held">—</strong><p>추가 반영 보류 / 불공제와 별도</p></article></div>
+<p id="results-vat-duplicate-summary" class="results-note"></p><button type="button" class="button" id="results-vat-duplicate-review">중복 공제 검토하기</button></section>
 <section class="results-section" aria-labelledby="results-invoice-vat-title">
 <h2 id="results-invoice-vat-title">매입 세금계산서 부가세 검토</h2>
 <p>위의 ‘사용 목적·업무 관련성 입력’에서 자료 종류를 ‘세금계산서’로 선택하고 입력한 뒤 ‘저장·재검토’를 누르세요. 기재된 세액으로 후보를 계산하며 국세청 카드 조회는 필요하지 않습니다. 카드와의 중복 공제 대조 전이므로 카드 소계와 합치지 않습니다.</p>

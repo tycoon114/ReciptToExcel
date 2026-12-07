@@ -22,3 +22,5 @@
 #transaction-analysis-dialog .import-duplicate-dialog-footer{gap:10px}
 
 .import-tabs{display:flex;flex-wrap:wrap;gap:8px;border-bottom:1px solid var(--line);padding-bottom:12px;margin-bottom:24px}.import-tabs [role="tab"]{border:1px solid var(--line);border-radius:8px;padding:12px 18px;background:white;color:#415875;font:inherit;cursor:pointer}.import-tabs [aria-selected="true"]{background:var(--blue,#2457ef);border-color:var(--blue,#2457ef);color:white}.import-tabs button:focus-visible{outline:3px solid #94b5fa;outline-offset:2px}.import-panel[hidden]{display:none!important}
+
+.vat-duplicate-item{padding:20px 24px;border-top:1px solid var(--line);overflow-wrap:anywhere}.vat-duplicate-item h3{font-size:16px}.vat-duplicate-item p{font-size:13px;line-height:1.7}.vat-duplicate-item table{min-width:1500px}.vat-duplicate-item .row{margin-top:16px}

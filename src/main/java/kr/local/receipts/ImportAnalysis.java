@@ -52,11 +52,13 @@ public class ImportAnalysis {
     }
     public record Document(ImportFiles.Entry file, Result analysis, Map<String, ImportAnnotations.Value> annotations,
             Map<String, ImportTransactionDuplicates.Review> duplicateReviews,
-            Map<String, ImportCardCancellations.Review> cancellationReviews) {
+            Map<String, ImportCardCancellations.Review> cancellationReviews,
+            Map<String, ImportVatDuplicates.Review> vatDuplicateReviews) {
         public Document {
             annotations = annotations == null ? Map.of() : Map.copyOf(annotations);
             duplicateReviews = duplicateReviews == null ? Map.of() : Map.copyOf(duplicateReviews);
             cancellationReviews = cancellationReviews == null ? Map.of() : Map.copyOf(cancellationReviews);
+            vatDuplicateReviews = vatDuplicateReviews == null ? Map.of() : Map.copyOf(vatDuplicateReviews);
         }
         @com.fasterxml.jackson.annotation.JsonProperty(value="invoiceReviews",access=com.fasterxml.jackson.annotation.JsonProperty.Access.READ_ONLY)
         public Map<String,ImportInvoiceVat.Review> invoiceReviews() {
@@ -64,6 +66,10 @@ public class ImportAnalysis {
             var values=new LinkedHashMap<String,ImportInvoiceVat.Review>();
             for(var row:analysis.rows())values.put(row.annotationKey(),ImportInvoiceVat.evaluate(this,row));
             return values;
+        }
+        public Document(ImportFiles.Entry file, Result analysis, Map<String,ImportAnnotations.Value> annotations,
+                Map<String,ImportTransactionDuplicates.Review> duplicateReviews, Map<String,ImportCardCancellations.Review> cancellationReviews) {
+            this(file,analysis,annotations,duplicateReviews,cancellationReviews,Map.of());
         }
         public Document(ImportFiles.Entry file, Result analysis) { this(file, analysis, Map.of(), Map.of(), Map.of()); }
         public Document(ImportFiles.Entry file, Result analysis, Map<String, ImportAnnotations.Value> annotations) {
@@ -81,12 +87,14 @@ public class ImportAnalysis {
     private final ImportAnnotations annotations;
     private final ImportTransactionDuplicates transactionDuplicates;
     private final ImportCardCancellations cardCancellations;
+    private final ImportVatDuplicates vatDuplicates;
 
     public ImportAnalysis(ImportFiles files, ObjectMapper json, @Value("${app.data-dir}") String data) throws IOException {
         this.files = files;
         annotations = new ImportAnnotations(json, data);
         transactionDuplicates = new ImportTransactionDuplicates(json, data);
         cardCancellations = new ImportCardCancellations(json, data);
+        vatDuplicates = new ImportVatDuplicates(json, data);
         this.json = json;
         root = Path.of(data).resolve("import-analysis");
         Files.createDirectories(root);
@@ -114,7 +122,7 @@ public class ImportAnalysis {
         var state = annotations.read();
         var decorated = new ArrayList<Document>();
         for (var document : documents) decorated.add(withAnnotations(document, state));
-        return cardCancellations.apply(transactionDuplicates.apply(decorated));
+        return vatDuplicates.apply(cardCancellations.apply(transactionDuplicates.apply(decorated)));
     }
 
     public synchronized Result analyze(String id) throws IOException {
@@ -235,6 +243,11 @@ public class ImportAnalysis {
         }
         var current = document.analysis();
         return new Document(document.file(), new Result(current.id(), current.status(), current.analyzedAt(), current.rows(), issues, reviews), active);
+    }
+
+    public synchronized List<Document> saveVatDuplicateDecision(ImportVatDuplicates.Request request) throws IOException {
+        vatDuplicates.decide(list(),request);
+        return list();
     }
 
     public synchronized List<Document> saveCancellationDecision(ImportCardCancellations.Request request) throws IOException {
