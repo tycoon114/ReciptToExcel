@@ -16,7 +16,13 @@ public class ImportAnalysis {
     public record Transaction(int page, int line, String date, String time, String party,
             String businessNumber, String type, String reference, String originalReference,
             Long amount, Long supply, Long vat, Long deposit, Long withdrawal, Long balance,
-            String description, String currency, String warning, String sheet) {
+            String description, String currency, String warning, String sheet, String sourceCurrency) {
+        public Transaction(int page, int line, String date, String time, String party, String businessNumber,
+                String type, String reference, String originalReference, Long amount, Long supply, Long vat,
+                Long deposit, Long withdrawal, Long balance, String description, String currency, String warning, String sheet) {
+            this(page,line,date,time,party,businessNumber,type,reference,originalReference,amount,supply,vat,
+                    deposit,withdrawal,balance,description,currency,warning,sheet,null);
+        }
         public Transaction(int page, int line, String date, String time, String party, String businessNumber,
                 String type, String reference, String originalReference, Long amount, Long supply, Long vat,
                 Long deposit, Long withdrawal, Long balance, String description, String currency, String warning) {
@@ -31,7 +37,7 @@ public class ImportAnalysis {
 
         Transaction inSheet(String name) {
             return new Transaction(page, line, date, time, party, businessNumber, type, reference, originalReference,
-                    amount, supply, vat, deposit, withdrawal, balance, description, currency, warning, name);
+                    amount, supply, vat, deposit, withdrawal, balance, description, currency, warning, name, sourceCurrency);
         }
     }
     public record Issue(int page, String message, String sheet) {
@@ -53,7 +59,7 @@ public class ImportAnalysis {
     public record Document(ImportFiles.Entry file, Result analysis, Map<String, ImportAnnotations.Value> annotations,
             Map<String, ImportTransactionDuplicates.Review> duplicateReviews,
             Map<String, ImportCardCancellations.Review> cancellationReviews,
-            Map<String, ImportVatDuplicates.Review> vatDuplicateReviews) {
+            Map<String, ImportVatDuplicates.Review> vatDuplicateReviews, ImportFileCurrencies.Value currencySetting) {
         public Document {
             annotations = annotations == null ? Map.of() : Map.copyOf(annotations);
             duplicateReviews = duplicateReviews == null ? Map.of() : Map.copyOf(duplicateReviews);
@@ -66,6 +72,11 @@ public class ImportAnalysis {
             var values=new LinkedHashMap<String,ImportInvoiceVat.Review>();
             for(var row:analysis.rows())values.put(row.annotationKey(),ImportInvoiceVat.evaluate(this,row));
             return values;
+        }
+        public Document(ImportFiles.Entry file, Result analysis, Map<String,ImportAnnotations.Value> annotations,
+                Map<String,ImportTransactionDuplicates.Review> duplicateReviews,Map<String,ImportCardCancellations.Review> cancellationReviews,
+                Map<String,ImportVatDuplicates.Review> vatDuplicateReviews) {
+            this(file,analysis,annotations,duplicateReviews,cancellationReviews,vatDuplicateReviews,null);
         }
         public Document(ImportFiles.Entry file, Result analysis, Map<String,ImportAnnotations.Value> annotations,
                 Map<String,ImportTransactionDuplicates.Review> duplicateReviews, Map<String,ImportCardCancellations.Review> cancellationReviews) {
@@ -88,6 +99,7 @@ public class ImportAnalysis {
     private final ImportTransactionDuplicates transactionDuplicates;
     private final ImportCardCancellations cardCancellations;
     private final ImportVatDuplicates vatDuplicates;
+    private final ImportFileCurrencies fileCurrencies;
 
     public ImportAnalysis(ImportFiles files, ObjectMapper json, @Value("${app.data-dir}") String data) throws IOException {
         this.files = files;
@@ -95,6 +107,7 @@ public class ImportAnalysis {
         transactionDuplicates = new ImportTransactionDuplicates(json, data);
         cardCancellations = new ImportCardCancellations(json, data);
         vatDuplicates = new ImportVatDuplicates(json, data);
+        fileCurrencies = new ImportFileCurrencies(json, data);
         this.json = json;
         root = Path.of(data).resolve("import-analysis");
         Files.createDirectories(root);
@@ -121,7 +134,8 @@ public class ImportAnalysis {
         }
         var state = annotations.read();
         var decorated = new ArrayList<Document>();
-        for (var document : documents) decorated.add(withAnnotations(document, state));
+        var currencyState=fileCurrencies.read();
+        for (var document : documents) decorated.add(withAnnotations(ImportFileCurrencies.apply(document,currencyState.values().get(document.file().id())), state));
         return vatDuplicates.apply(cardCancellations.apply(transactionDuplicates.apply(decorated)));
     }
 
@@ -165,6 +179,7 @@ public class ImportAnalysis {
         annotations.removeDocument(id);
         transactionDuplicates.removeDocument(id);
         cardCancellations.removeDocument(id);
+        fileCurrencies.removeDocument(id);
         // 조회 결과도 파일별 분석 JSON 안에 보관되므로 함께 제거됩니다.
         Files.deleteIfExists(root.resolve(id + ".json"));
     }
@@ -174,7 +189,7 @@ public class ImportAnalysis {
             throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.CONFLICT,
                     "자료가 삭제되었습니다. 등록 자료 목록을 새로고침해 주세요.");
         var current = json.readValue(Files.readString(root.resolve(expected.id() + ".json")), Result.class);
-        if (!current.analyzedAt().equals(expected.analyzedAt()) || !current.rows().equals(expected.rows()))
+        if (!current.analyzedAt().equals(expected.analyzedAt()) || !ImportFileCurrencies.apply(new Document(files.get(expected.id()),current),fileCurrencies.read().values().get(expected.id())).analysis().rows().equals(expected.rows()))
             throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.CONFLICT,
                     "분석 결과가 변경되었습니다. 카드 부가세 검토를 다시 실행해 주세요.");
         save(new Result(current.id(), current.status(), current.analyzedAt(), current.rows(), current.issues(), reviews));
@@ -195,8 +210,10 @@ public class ImportAnalysis {
         for (var document : list()) {
             var current = document.analysis();
             var remaining = current.cardReviews().stream().filter(review -> !"TEST".equals(review.mode())).toList();
-            if (remaining.size() != current.cardReviews().size())
-                save(new Result(current.id(), current.status(), current.analyzedAt(), current.rows(), current.issues(), remaining));
+            if (remaining.size() != current.cardReviews().size()) {
+                var original=json.readValue(Files.readString(root.resolve(current.id()+".json")),Result.class);
+                save(new Result(original.id(),original.status(),original.analyzedAt(),original.rows(),original.issues(),remaining));
+            }
         }
         return list();
     }
@@ -242,7 +259,20 @@ public class ImportAnalysis {
             reviews = recalculated;
         }
         var current = document.analysis();
-        return new Document(document.file(), new Result(current.id(), current.status(), current.analyzedAt(), current.rows(), issues, reviews), active);
+        return new Document(document.file(), new Result(current.id(), current.status(), current.analyzedAt(), current.rows(), issues, reviews), active, Map.of(), Map.of(), Map.of(), document.currencySetting());
+    }
+
+    public synchronized List<Document> saveFileCurrency(ImportFileCurrencies.Request request) throws IOException {
+        if(request==null||request.documentId()==null)throw ReceiptService.bad("통화를 지정할 자료를 선택해 주세요.");
+        var file=files.get(request.documentId());
+        if(!analyzable(file))throw ReceiptService.bad("분석 가능한 카드·계좌·세금계산서 파일에 통화를 지정해 주세요.");
+        var current=list().stream().filter(doc->doc.file().id().equals(file.id())).findFirst().orElseThrow();
+        if("KRW".equals(request.currency())&&current.analysis().rows().stream().anyMatch(row->{
+            String source=Objects.toString(row.sourceCurrency()==null?row.currency():row.sourceCurrency(),"");
+            return !source.isBlank()&&!"KRW".equals(source);
+        }))throw ReceiptService.bad("원본에 외화 또는 다른 통화가 기재되어 있습니다. 원화 지정은 환산 기능이 아니므로 해당 파일에 적용할 수 없습니다.");
+        fileCurrencies.set(request);
+        return list();
     }
 
     public synchronized List<Document> saveVatDuplicateDecision(ImportVatDuplicates.Request request) throws IOException {

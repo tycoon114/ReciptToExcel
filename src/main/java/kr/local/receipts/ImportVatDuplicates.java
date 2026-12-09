@@ -155,7 +155,7 @@ final class ImportVatDuplicates {
             }
         }
         var output=new ArrayList<ImportAnalysis.Document>();
-        for(var doc:documents)output.add(new ImportAnalysis.Document(doc.file(),doc.analysis(),doc.annotations(),doc.duplicateReviews(),doc.cancellationReviews(),results.getOrDefault(doc.file().id(),Map.of())));
+        for(var doc:documents)output.add(new ImportAnalysis.Document(doc.file(),doc.analysis(),doc.annotations(),doc.duplicateReviews(),doc.cancellationReviews(),results.getOrDefault(doc.file().id(),Map.of()),doc.currencySetting()));
         return List.copyOf(output);
     }
     void decide(List<ImportAnalysis.Document> documents,Request request) throws IOException {

@@ -228,6 +228,7 @@ window.MonthlyResults = (() => {
     el("results-next").addEventListener("click", () => moveMonth(1));
     el("results-current").addEventListener("click", () => setMonth(now.getFullYear(), now.getMonth() + 1));
     el("results-import").addEventListener("click", () => ImportHome.showView("imports"));
+    window.addEventListener("file-currency-changed",event=>{++revision;documents=event.detail;render();});
     window.addEventListener("vat-duplicates-changed",event=>{++revision;documents=event.detail;render();});
     window.addEventListener("annotations-saved",event=>{++revision;documents=event.detail;render();});
     window.addEventListener("card-cancellations-changed",event=>{++revision;documents=event.detail;render();});

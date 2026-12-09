@@ -38,6 +38,10 @@ public class ImportController {
         return ResponseEntity.noContent().build();
     }
     @GetMapping("/analysis") public List<ImportAnalysis.Document> analysis() throws IOException { return analysis.list(); }
+    @PostMapping("/file-currency") public List<ImportAnalysis.Document> fileCurrency(
+            @RequestBody ImportFileCurrencies.Request request) throws IOException {
+        return analysis.saveFileCurrency(request);
+    }
     @PostMapping("/vat-duplicates") public List<ImportAnalysis.Document> vatDuplicateDecision(
             @RequestBody ImportVatDuplicates.Request request) throws IOException {
         return analysis.saveVatDuplicateDecision(request);

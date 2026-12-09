@@ -53,7 +53,7 @@ final class ImportAnnotations {
         // Coordinates plus all source fields: never transfer user input based only on date/amount.
         var fields = Arrays.asList(row.page(), row.line(), row.sheet(), row.date(), row.time(), row.party(),
                 row.businessNumber(), row.type(), row.reference(), row.originalReference(), row.amount(), row.supply(), row.vat(),
-                row.deposit(), row.withdrawal(), row.balance(), row.description(), row.currency());
+                row.deposit(), row.withdrawal(), row.balance(), row.description(), row.sourceCurrency()==null?row.currency():row.sourceCurrency());
         var text = new StringBuilder();
         for (var field : fields) {
             String value = field == null ? "<null>" : field.toString();

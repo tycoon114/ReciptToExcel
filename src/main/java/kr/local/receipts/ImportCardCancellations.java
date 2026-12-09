@@ -195,7 +195,7 @@ final class ImportCardCancellations {
         for(var document:documents) {
             var active=new LinkedHashMap<String,Review>();
             for(var row:document.analysis().rows()){var value=reviews.get(member(document,row));if(value!=null)active.put(row.annotationKey(),value);}
-            output.add(new ImportAnalysis.Document(document.file(),document.analysis(),document.annotations(),document.duplicateReviews(),active));
+            output.add(new ImportAnalysis.Document(document.file(),document.analysis(),document.annotations(),document.duplicateReviews(),active,document.vatDuplicateReviews(),document.currencySetting()));
         }
         return List.copyOf(output);
     }

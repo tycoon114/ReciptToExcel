@@ -128,7 +128,7 @@ window.ReceiptLinks=(()=>{
     el("receipt-link-read").addEventListener("click",()=>analyzePending().catch(error=>message(error.message,true)));
     el("receipt-link-refresh").addEventListener("click",()=>refresh().catch(error=>message(error.message,true)));
     el("receipt-link-filter").addEventListener("change",reset);el("receipt-link-search").addEventListener("input",render);
-    for(const event of ["imports-changed","transaction-duplicates-changed"])
+    for(const event of ["imports-changed","transaction-duplicates-changed","file-currency-changed"])
       window.addEventListener(event,()=>{if(!busy)refresh().catch(error=>message(error.message,true));});
     window.addEventListener("imports-busy",event=>{externalBusy=event.detail;render();});
     refresh().catch(error=>message(error.message,true));

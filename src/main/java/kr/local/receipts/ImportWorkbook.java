@@ -58,7 +58,7 @@ final class ImportWorkbook {
                 for (var tax : result.cardReviews()) taxByRow.put(reviewKey(tax.page(), tax.line(), tax.sheet()), tax);
                 long count = result.rows().stream().filter(row -> included(row, month)).count();
                 states.add(new Object[]{file.name(), label(file.kind()), status(result.status()), count, result.analyzedAt(),
-                        "", "", file.id()});
+                        "", "", file.id(), document.currencySetting()==null||document.currencySetting().currency().isEmpty()?"원본 통화 사용":"KRW(원화) · 사용자 확인", document.currencySetting()==null?"":document.currencySetting().updatedAt()});
                 for (var issue : result.issues()) states.add(new Object[]{file.name(), label(file.kind()), "확인 필요", null,
                         result.analyzedAt(), issue.sheet() != null && !issue.sheet().isBlank() ? issue.sheet() : issue.page() == 0 ? null : issue.page(), issue.message(), file.id()});
                 for (var row : result.rows()) {
@@ -199,7 +199,7 @@ final class ImportWorkbook {
             write(book, "카드내역", new String[]{"사용일자", "시각", "구분", "가맹점", "거래처 사업자번호", "승인번호", "원승인번호", "이용금액", "공급가액", "부가세", "통화", "적요", "추출 확인사항", "원본 파일", "페이지 / 시트", "원본 행", "자료 ID", "과세유형", "조회구분", "조회일시", "부가세 검토", "공제 후보 세액", "검토 사유", "검토 규칙버전", "금액 검증", "금액 차이 (공급가액+부가세-합계)", "금액 검증 사유", "취소·수정 안내", "사용 목적", "업무 관련성", "사용자 메모", "보완 저장일시", "보완 후 검토", "원본 적요", "중복 검토", "집계 반영", "비교 대상", "중복 검토 사유", "중복 판단일시", "조정 전 공제 후보", "취소 조정 세액", "검토 보류 후보", "취소 연결 상태", "연결 원본 위치", "취소 검토 사유"}, cards);
             write(book, "계좌입출금", new String[]{"거래일자", "시각", "거래 상대방", "입금액", "출금액", "거래 후 잔액", "통화", "적요", "추출 확인사항", "원본 파일", "페이지 / 시트", "원본 행", "자료 ID", "사용 목적", "업무 관련성", "사용자 메모", "보완 저장일시", "보완 후 검토", "원본 적요", "중복 검토", "집계 반영", "비교 대상", "중복 검토 사유", "중복 판단일시"}, accounts);
             write(book, "세금계산서", new String[]{"매출·매입", "작성일자", "거래처", "거래처 사업자번호", "문서 번호", "원문서 번호", "공급가액", "부가세", "합계금액", "품목·수정 사유", "추출 확인사항", "원본 파일", "페이지 / 시트", "자료 ID", "금액 검증", "금액 차이 (공급가액+부가세-합계)", "금액 검증 사유", "취소·수정 안내", "사용 목적", "업무 관련성", "사용자 메모", "보완 저장일시", "보완 후 검토", "원본 적요", "중복 검토", "집계 반영", "비교 대상", "중복 검토 사유", "중복 판단일시", "부가세 검토", "공제 후보 세액", "검토 사유", "검토 규칙버전"}, invoices);
-            write(book, "처리현황", new String[]{"원본 파일", "자료 종류", "분석 상태", "범위 내 추출 건수", "분석일시", "확인 페이지", "안내", "자료 ID"}, states);
+            write(book, "처리현황", new String[]{"원본 파일", "자료 종류", "분석 상태", "범위 내 추출 건수", "분석일시", "확인 페이지", "안내", "자료 ID", "파일 통화 보완", "통화 보완 저장일시"}, states);
             write(book,"중복검토",new String[]{"자료 종류","거래일","시각","거래처","거래금액","입금액","출금액","통화","원본 파일","원본 위치","중복 검토","집계 반영","비교 대상","중복 검토 사유","중복 판단일시"},duplicateDetails);
             write(book,"취소환불 검토",new String[]{"취소일","거래처","취소금액","원본 취소 부가세","연결상태","원거래일","원사용액","원거래 위치","원거래 공제 후보","취소 조정 세액","원거래 검토 보류 후보","월간 검토","검토 사유","취소 원본 파일","취소 원본 위치","조정 후 남은 공제 후보"},cancellationDetails);
             write(book,"중복공제 검토",new String[]{"자료 종류","거래일","거래처","사업자번호","합계금액","원본 부가세","조정 전 공제 후보","조정 후 공제 후보","중복 제외 세액","중복 공제 보류 후보","판단","검토 필요","검토 사유","원본 파일","원본 위치","비교 자료","판단일시"},vatDuplicateRows(documents,month));
@@ -283,6 +283,8 @@ final class ImportWorkbook {
                     : "거래일·작성일 기준 · 분석 대기·확인 필요 " + unchecked + "개 (전체 등록 기준)");
             values.add(new Object[]{"자료 현황 · " + label(kind), state, note});
         }
+        for(var doc:documents)if(doc.currencySetting()!=null&&!doc.currencySetting().currency().isEmpty())
+            values.add(new Object[]{"파일 통화 보완 · "+doc.file().name(),"KRW(원화)","통화 미기재 행을 사용자 확인으로 원화 지정 · 원본 파일·원본 추출값 보존 · "+doc.currencySetting().updatedAt()});
         return values;
     }
 

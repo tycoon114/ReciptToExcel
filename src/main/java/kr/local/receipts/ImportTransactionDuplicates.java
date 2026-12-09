@@ -167,7 +167,7 @@ final class ImportTransactionDuplicates {
         }
         var output = new ArrayList<ImportAnalysis.Document>();
         for (var document : documents) output.add(new ImportAnalysis.Document(document.file(),document.analysis(),document.annotations(),
-                results.getOrDefault(document.file().id(),Map.of())));
+                results.getOrDefault(document.file().id(),Map.of()),document.cancellationReviews(),document.vatDuplicateReviews(),document.currencySetting()));
         return List.copyOf(output);
     }
     void decide(List<ImportAnalysis.Document> documents, Request request) throws IOException {

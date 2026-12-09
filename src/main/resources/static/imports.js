@@ -4,6 +4,7 @@ window.ImportHome=(()=>{
   const el=id=>document.getElementById(id);
   let entries=[],busy=false,receiptBusy=false,loadRevision=0;
   let analyses=new Map(),analysisDocuments=[];
+  const currencyDrafts=new Map();
   let duplicateNotices=[],highlightedId="",highlightTimer,duplicateViewRevision=0;
   const states={PENDING:"분석 대기",READY:"추출 완료",REVIEW:"원본 확인 필요",FAILED:"분석 실패",PHOTO_PENDING:"사진 처리 대기"};
   function message(text,error=false){el("import-status").textContent=text;el("import-status").hidden=false;el("import-status").classList.toggle("error",error);}
@@ -36,6 +37,7 @@ window.ImportHome=(()=>{
     const blocked=busy||receiptBusy;
     const body=el("import-rows");body.replaceChildren();
     const selected=el("import-kind-filter").value;
+    const documentsById=new Map(analysisDocuments.map(doc=>[doc.file.id,doc]));
     const visible=entries.filter(entry=>!selected || entry.kind===selected);
     for(const entry of visible){
       const row=document.createElement("tr");
@@ -45,6 +47,23 @@ window.ImportHome=(()=>{
         new Date(entry.uploadedAt).toLocaleString("ko-KR"),status(entry)]){
         const cell=document.createElement("td");cell.textContent=text;row.append(cell);
       }
+      const currencyCell=document.createElement("td"),setting=documentsById.get(entry.id)?.currencySetting;
+      if(analyzable(entry)){
+        const select=document.createElement("select");select.setAttribute("aria-label",entry.name+" 통화 지정");
+        for(const [value,label]of [["","원본 통화 사용"],["KRW","KRW(원화)"]]){
+          const option=document.createElement("option");option.value=value;option.textContent=label;select.append(option);
+        }
+        select.value=currencyDrafts.get(entry.id)??setting?.currency??"";select.disabled=blocked;
+        const save=document.createElement("button");save.type="button";save.className="button";save.textContent="저장";
+        save.disabled=blocked||select.value===(setting?.currency||"");select.addEventListener("change",()=>{
+          if(select.value===(setting?.currency||""))currencyDrafts.delete(entry.id);else currencyDrafts.set(entry.id,select.value);
+          save.disabled=blocked||select.value===(setting?.currency||"");
+        });
+        save.addEventListener("click",()=>saveCurrency(entry,select.value,setting?.revision||"").catch(error=>message(error.message,true)));
+        currencyCell.className="import-currency";currencyCell.append(select,save);
+        if(setting?.currency){const note=document.createElement("small");note.textContent="KRW · 사용자 확인";currencyCell.append(note);}
+      }else currencyCell.textContent="—";
+      row.append(currencyCell);
       const cell=document.createElement("td"),link=document.createElement("a");
       link.textContent="원본 받기";link.className="text-button";link.href="/api/imports/"+encodeURIComponent(entry.id)+"/original";
       const remove=document.createElement("button");
@@ -59,6 +78,16 @@ window.ImportHome=(()=>{
     renderDuplicateNotices();
     el("import-analyze").disabled=blocked || !entries.some(entry=>analyzable(entry)||entry.kind==="RECEIPT_PHOTO");
     el("import-vat-review").disabled=blocked || !entries.some(entry=>entry.kind==="CARD_PDF" && analyses.get(entry.id)?.rows.length);
+  }
+  async function saveCurrency(entry,currency,expectedRevision){
+    if(busy||receiptBusy)return;
+    lock(true);
+    try{
+      const documents=await api("/api/imports/file-currency",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({documentId:entry.id,currency,expectedRevision})});
+      currencyDrafts.delete(entry.id);
+      window.dispatchEvent(new CustomEvent("file-currency-changed",{detail:documents}));
+      message(entry.name+": 통화 지정을 저장했습니다. 화면과 부가세 검토를 갱신했으며 엑셀은 다시 만들어 주세요.");
+    }finally{lock(false);}
   }
   function renderDuplicateNotices(){
     const section=el("import-duplicates"),body=el("import-duplicate-items");
@@ -271,7 +300,7 @@ window.ImportHome=(()=>{
     });
     window.addEventListener("receipt-links-busy",event=>{receiptBusy=event.detail;lock(busy);});
     window.addEventListener("receipt-links-updated",render);
-    for(const name of ["transaction-duplicates-changed","annotations-saved","card-cancellations-changed","vat-duplicates-changed"])
+    for(const name of ["transaction-duplicates-changed","annotations-saved","card-cancellations-changed","vat-duplicates-changed","file-currency-changed"])
       window.addEventListener(name,event=>{
         ++loadRevision;analysisDocuments=event.detail;analyses=new Map(event.detail.map(doc=>[doc.file.id,doc.analysis]));render();
         window.dispatchEvent(new CustomEvent("imports-analysis-changed",{detail:analysisDocuments}));
