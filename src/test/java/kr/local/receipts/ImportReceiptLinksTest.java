@@ -56,7 +56,7 @@ class ImportReceiptLinksTest {
                 ImportReceiptLinks.member(doc,later),List.of(new ImportReceiptLinks.Picture("p/2","receipt.pdf 2쪽",png())),
                 ImportReceiptLinks.member(doc,earlier),List.of(new ImportReceiptLinks.Picture("p/1","receipt.pdf 1쪽",png())));
         try(var book=new XSSFWorkbook(new ByteArrayInputStream(ImportWorkbook.create(List.of(doc),"2026-10",pictures)))){
-            assertEquals(11, book.getNumberOfSheets());assertNotNull(book.getSheet("처리현황"));assertNotNull(book.getSheet("취소환불 검토"));
+            assertEquals(9, book.getNumberOfSheets());assertNotNull(book.getSheet("처리현황"));assertNotNull(book.getSheet("검토내역"));
             var sheet=book.getSheet("통합내역");assertEquals("2026-10-16",sheet.getRow(1).getCell(0).getStringCellValue());
             assertEquals("2026-10-17",sheet.getRow(3).getCell(0).getStringCellValue());
             assertEquals(11000d,sheet.getRow(1).getCell(3).getNumericCellValue());assertEquals(61000d,sheet.getRow(3).getCell(3).getNumericCellValue());

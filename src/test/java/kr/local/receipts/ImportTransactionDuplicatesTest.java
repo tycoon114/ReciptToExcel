@@ -106,9 +106,9 @@ class ImportTransactionDuplicatesTest {
                 }
                 try(var book=new XSSFWorkbook(new ByteArrayInputStream(ImportWorkbook.create(docs,"2026-11")))) {
                     assertEquals(action.equals("SEPARATE")?3:2,book.getSheet("통합내역").getLastRowNum());
-                    var review=book.getSheet("중복검토");assertEquals(2,review.getLastRowNum());
+                    var review=book.getSheet("검토내역");assertEquals(2,review.getLastRowNum());
                     for(int index=1;index<=review.getLastRowNum();index++)
-                        assertEquals("10:00:00",review.getRow(index).getCell(2).getStringCellValue());
+                        assertEquals("10:00:00",review.getRow(index).getCell(20).getStringCellValue());
                 }
             }
         }
@@ -130,9 +130,9 @@ class ImportTransactionDuplicatesTest {
                 int expected=action.equals("SEPARATE")?4:3;
                 assertEquals(expected,book.getSheet("통합내역").getLastRowNum());
                 assertEquals(expected,book.getSheet("세금계산서").getLastRowNum());
-                var review=book.getSheet("중복검토");assertEquals(2,review.getLastRowNum());
-                assertEquals("원본 시트 · 2행",review.getRow(1).getCell(9).getStringCellValue());
-                assertEquals("원본 시트 · 4행",review.getRow(2).getCell(9).getStringCellValue());
+                var review=book.getSheet("검토내역");assertEquals(2,review.getLastRowNum());
+                assertEquals("원본 시트 · 2행",review.getRow(1).getCell(17).getStringCellValue());
+                assertEquals("원본 시트 · 4행",review.getRow(2).getCell(17).getStringCellValue());
             }
         }
     }
@@ -153,15 +153,15 @@ class ImportTransactionDuplicatesTest {
             assertEquals(1,book.getSheet("통합내역").getLastRowNum());
             assertEquals(1,book.getSheet("카드내역").getLastRowNum());
             assertEquals(1,book.getSheet("카드 부가세 검토").getLastRowNum());
-            assertEquals(2,book.getSheet("중복검토").getLastRowNum());
+            assertEquals(2,book.getSheet("검토내역").getLastRowNum());
             var summary=book.getSheet("부가세 요약");var values=new HashMap<String,Double>();
             for(var r:summary)if(r.getCell(1)!=null && r.getCell(1).getCellType()==org.apache.poi.ss.usermodel.CellType.NUMERIC)
                 values.put(r.getCell(0).getStringCellValue(),r.getCell(1).getNumericCellValue());
             assertEquals(5545d,values.get("공제 후보 세액 (원)").doubleValue());
             assertEquals(61000d,values.get("보류 거래금액 · 법인카드 / KRW").doubleValue());
             assertEquals(1d,values.get("집계 보류 건수 · 법인카드 / KRW").doubleValue());
-            assertEquals("보류",book.getSheet("중복검토").getRow(2).getCell(11).getStringCellValue());
-            assertEquals(61000d,book.getSheet("중복검토").getRow(2).getCell(4).getNumericCellValue());
+            assertEquals("보류",book.getSheet("검토내역").getRow(2).getCell(7).getStringCellValue());
+            assertEquals(61000d,book.getSheet("검토내역").getRow(2).getCell(4).getNumericCellValue());
         }
     }
     @Test void allSourceSheetsFollowInclusionWhileReviewSheetRetainsHeldAndExcludedRows() throws Exception {
@@ -176,9 +176,9 @@ class ImportTransactionDuplicatesTest {
                     int expected=action.equals("SEPARATE")?2:1;
                     assertEquals(expected,book.getSheet(sheet).getLastRowNum(),kind+" / "+action);
                     assertEquals(expected,book.getSheet("통합내역").getLastRowNum());
-                    assertEquals(2,book.getSheet("중복검토").getLastRowNum());
+                    assertEquals(2,book.getSheet("검토내역").getLastRowNum());
                     String state=action.equals("SAME")?"중복 제외":action.equals("SEPARATE")?"포함":"보류";
-                    assertEquals(state,book.getSheet("중복검토").getRow(2).getCell(11).getStringCellValue());
+                    assertEquals(state,book.getSheet("검토내역").getRow(2).getCell(7).getStringCellValue());
                 }
             }
         }

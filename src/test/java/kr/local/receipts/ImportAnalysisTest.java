@@ -54,7 +54,7 @@ class ImportAnalysisTest {
         assertEquals(27, restored.stream().mapToInt(document -> document.analysis().rows().size()).sum());
         byte[] workbook = ImportWorkbook.create(restored, "");
         try (var book = new XSSFWorkbook(new ByteArrayInputStream(workbook))) {
-            assertEquals(11, book.getNumberOfSheets());
+            assertEquals(9, book.getNumberOfSheets());
             assertEquals("부가세 요약", book.getSheetAt(0).getSheetName());
             assertEquals("카드 부가세 검토", book.getSheetAt(1).getSheetName());
             assertEquals("통합내역", book.getSheetAt(2).getSheetName());

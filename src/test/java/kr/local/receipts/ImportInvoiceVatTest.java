@@ -64,7 +64,7 @@ class ImportInvoiceVatTest {
         assertEquals(10000L,new ImportAnalysis(files,json,data.toString()).list().get(0).invoiceReviews().values().iterator().next().candidateVat());
         assertEquals("CANDIDATE",json.readTree(json.writeValueAsString(after)).path("invoiceReviews").path(after.analysis().rows().get(0).annotationKey()).path("code").asText());
         try(var book=new XSSFWorkbook(new ByteArrayInputStream(ImportWorkbook.create(service.list(),"2026-11")))) {
-            assertEquals(11, book.getNumberOfSheets());
+            assertEquals(9, book.getNumberOfSheets());
             assertEquals(10000d,summary(book,"매입 세금계산서 공제 후보 소계 (원)"));
             assertEquals(10000d,book.getSheet("통합내역").getRow(1).getCell(24).getNumericCellValue());
             assertEquals(10000d,book.getSheet("세금계산서").getRow(1).getCell(30).getNumericCellValue());

@@ -6,7 +6,7 @@ import org.apache.poi.ss.usermodel.*;
 import org.apache.poi.ss.util.CellRangeAddress;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 
-/** 원본 종류별 추출 내역을 한 파일에 담습니다. 집계 포함 행만 거래 시트에 출력하고 보류·중복 제외 행은 중복검토에 남깁니다. */
+/** 원본 종류별 추출 내역을 한 파일에 담습니다. 집계 포함 행만 거래 시트에 출력하고 보류·중복 제외·취소 검토는 검토내역에 남깁니다. */
 final class ImportWorkbook {
     static byte[] create(List<ImportAnalysis.Document> documents, String month) throws IOException {
         return create(documents,month,Map.of());
@@ -17,7 +17,7 @@ final class ImportWorkbook {
                     new Object[]{"조회 범위", month.isEmpty() ? "등록 자료 전체" : month + " · 자료별 거래일/작성일 기준"},
                     new Object[]{"자료 성격", "PDF·엑셀 원본에서 추출한 대조용 내역 · 원본 확인 후 사용"},
                     new Object[]{"통합내역", "카드·계좌·세금계산서를 날짜순으로 모은 내역 · 자료별 시트는 개발 대조용"},
-                    new Object[]{"합산 기준", "통합내역과 자료별 시트는 집계 포함 행만 출력 · 보류·중복 제외는 중복검토에 보관 · 카드·매입 세금계산서 중복 공제는 별도 검토"},
+                    new Object[]{"합산 기준", "통합내역과 자료별 시트는 집계 포함 행만 출력 · 보류·중복 제외는 검토내역에 보관 · 카드·매입 세금계산서 중복 공제는 별도 검토"},
                     new Object[]{"부가세", "카드와 매입 세금계산서 공제 후보를 별도 소계로 표시 · 중복 공제 보류·제외 반영 · 세무사 확인 필요"},
                     new Object[]{"테스트 조회", "조회구분이 테스트 조회인 행은 가상 응답을 사용한 개발 자료"},
                     new Object[]{"금액 검증", "카드・세금계산서의 공급가액＋부가세＝합계금액 확인 · 차이는 원본 통화 기준 · 일치해도 공제 가능을 뜻하지 않습니다."},
@@ -104,7 +104,7 @@ final class ImportWorkbook {
                                 cancellationDetails.add(new Object[]{row.date(),row.party(),row.amount(),row.vat(),cancellation.label(),
                                         original==null?"":original.date(),original==null?null:original.amount(),references.getOrDefault(cancellation.original(),""),
                                         originReview==null?null:originReview.baseVat(),cancellation.adjustmentVat(),originReview==null?null:originReview.heldVat(),
-                                        cancellation.crossMonth()?"다른 월 · 신고기간 확인":"",cancellation.reason(),file.name(),location(row),ImportCardCancellations.remaining(originReview,cancellation)});
+                                        cancellation.crossMonth()?"다른 월 · 신고기간 확인":"",cancellation.reason(),file.name(),location(row),ImportCardCancellations.remaining(originReview,cancellation),row.currency(),cancellation.needsReview()?"필요":""});
                             }
                         }
                     }
@@ -175,7 +175,7 @@ final class ImportWorkbook {
             summary.add(new Object[]{"취소 조정 세액 (원)",cancellationAdjustment,"원거래 공제 후보를 취소 행에서 음수로 조정 · 사용액 중복 차감 없음"});
             summary.add(new Object[]{"취소 검토 보류 후보 (원)",cancellationHeld,"취소 세액 미확인·연결 미확정·세액 모순·복수 취소와 관련된 원거래 후보를 소계에서 보류"});
             summary.add(new Object[]{"취소·환불 검토 필요 (건)",cancellationPending,cancellationPending>0?"미연결 취소 등 미완료 건이 있어 잠정 소계입니다. 세무사 확인 필요":"취소 조정은 환급 확정이나 세무 신고 완료를 뜻하지 않습니다."});
-            summary.add(new Object[]{"중복 집계 기준", "미결 새 후보 집계 보류", "통합내역·자료별 거래 시트·카드 부가세 합계는 집계 포함 행만 사용합니다. 보류·중복 제외 건은 중복검토 시트에서 확인하세요."});
+            summary.add(new Object[]{"중복 집계 기준", "미결 새 후보 집계 보류", "통합내역·자료별 거래 시트·카드 부가세 합계는 집계 포함 행만 사용합니다. 보류·중복 제외 건은 검토내역 시트의 ‘거래 중복’ 항목에서 확인하세요."});
             for (var entry : held.entrySet()) {
                 var h=entry.getValue(); String name=entry.getKey();
                 summary.add(new Object[]{"집계 보류 건수 · "+name,h[0],"기존 거래는 포함 · 새 미결 후보만 보류"});
@@ -200,9 +200,8 @@ final class ImportWorkbook {
             write(book, "계좌입출금", new String[]{"거래일자", "시각", "거래 상대방", "입금액", "출금액", "거래 후 잔액", "통화", "적요", "추출 확인사항", "원본 파일", "페이지 / 시트", "원본 행", "자료 ID", "사용 목적", "업무 관련성", "사용자 메모", "보완 저장일시", "보완 후 검토", "원본 적요", "중복 검토", "집계 반영", "비교 대상", "중복 검토 사유", "중복 판단일시"}, accounts);
             write(book, "세금계산서", new String[]{"매출·매입", "작성일자", "거래처", "거래처 사업자번호", "문서 번호", "원문서 번호", "공급가액", "부가세", "합계금액", "품목·수정 사유", "추출 확인사항", "원본 파일", "페이지 / 시트", "자료 ID", "금액 검증", "금액 차이 (공급가액+부가세-합계)", "금액 검증 사유", "취소·수정 안내", "사용 목적", "업무 관련성", "사용자 메모", "보완 저장일시", "보완 후 검토", "원본 적요", "중복 검토", "집계 반영", "비교 대상", "중복 검토 사유", "중복 판단일시", "부가세 검토", "공제 후보 세액", "검토 사유", "검토 규칙버전"}, invoices);
             write(book, "처리현황", new String[]{"원본 파일", "자료 종류", "분석 상태", "범위 내 추출 건수", "분석일시", "확인 페이지", "안내", "자료 ID", "파일 통화 보완", "통화 보완 저장일시"}, states);
-            write(book,"중복검토",new String[]{"자료 종류","거래일","시각","거래처","거래금액","입금액","출금액","통화","원본 파일","원본 위치","중복 검토","집계 반영","비교 대상","중복 검토 사유","중복 판단일시"},duplicateDetails);
-            write(book,"취소환불 검토",new String[]{"취소일","거래처","취소금액","원본 취소 부가세","연결상태","원거래일","원사용액","원거래 위치","원거래 공제 후보","취소 조정 세액","원거래 검토 보류 후보","월간 검토","검토 사유","취소 원본 파일","취소 원본 위치","조정 후 남은 공제 후보"},cancellationDetails);
-            write(book,"중복공제 검토",new String[]{"자료 종류","거래일","거래처","사업자번호","합계금액","원본 부가세","조정 전 공제 후보","조정 후 공제 후보","중복 제외 세액","중복 공제 보류 후보","판단","검토 필요","검토 사유","원본 파일","원본 위치","비교 자료","판단일시"},vatDuplicateRows(documents,month));
+            write(book,"검토내역",ImportReviewRows.HEADINGS,ImportReviewRows.combine(duplicateDetails,vatDuplicateRows(documents,month),cancellationDetails));
+            book.setSheetOrder("검토내역",3);
             book.write(out);
             return out.toByteArray();
         }
@@ -223,7 +222,7 @@ final class ImportWorkbook {
             var review=ImportVatDuplicates.review(doc,row);if(review==null||!included(row,month))continue;
             output.add(new Object[]{label(doc.file().kind()),row.date(),row.party(),row.businessNumber(),row.amount(),row.vat(),review.baseVat(),review.effectiveVat(),
                 review.excludedVat(),review.heldVat(),review.label(),review.needsReview()?"필요":"",review.reason(),doc.file().name(),location(row),
-                groups.getOrDefault(review.groupId(),List.of()).stream().filter(key->!key.equals(ImportVatDuplicates.member(doc,row))).limit(20).map(key->locations.getOrDefault(key,key)).collect(java.util.stream.Collectors.joining(" / "))+(groups.getOrDefault(review.groupId(),List.of()).size()>21?" / 나머지 비교 행은 이 시트의 같은 판단 내역에서 확인":""),review.decidedAt()});
+                groups.getOrDefault(review.groupId(),List.of()).stream().filter(key->!key.equals(ImportVatDuplicates.member(doc,row))).limit(20).map(key->locations.getOrDefault(key,key)).collect(java.util.stream.Collectors.joining(" / "))+(groups.getOrDefault(review.groupId(),List.of()).size()>21?" / 나머지 비교 행은 이 시트의 같은 판단 내역에서 확인":""),review.decidedAt(),row.currency()});
         }
         return output;
     }
@@ -246,7 +245,7 @@ final class ImportWorkbook {
         return List.of(new Object[]{"중복 공제 조정 후 공제 후보 합계 (원)",total,"카드 + 매입 세금계산서 조정 후 소계 · 미확인 추가 후보 보류 · 환급 확정액 아님"},
             new Object[]{"중복 제외 세액 (원)",excluded,"다른 증빙에서 한 번 반영하여 제외한 후보 · 불공제와 별도"},
             new Object[]{"중복 공제 보류 후보 (원)",held,"미확인·나중에 확인 또는 세액·용도·취소 검토로 보류한 후보 · 불공제와 별도"},
-            new Object[]{"중복 공제 검토 필요 (건)",pending.size(),"카드·매입 세금계산서 비교 묶음 수 · 중복공제 검토 시트에서 확인"});
+            new Object[]{"중복 공제 검토 필요 (건)",pending.size(),"카드·매입 세금계산서 비교 묶음 수 · 검토내역 시트의 ‘중복 공제’ 항목에서 확인"});
     }
     private static List<Object[]> invoiceSummaryRows(List<ImportAnalysis.Document> documents,String month) {
         long count=0,vat=0,candidate=0,excluded=0,pending=0,missing=0,unknown=0;
@@ -408,7 +407,7 @@ final class ImportWorkbook {
                 else { cell.setCellValue(value[i] == null ? "" : value[i].toString()); cell.setCellStyle(wrap); }
             }
         }
-        sheet.createFreezePane(name.equals("통합내역") ? 3 : 0, 1);
+        sheet.createFreezePane(name.equals("통합내역") ? 3 : name.equals("검토내역") ? 4 : 0, 1);
         sheet.setAutoFilter(new CellRangeAddress(0, Math.max(0, index - 1), 0, headings.length - 1));
     }
 }

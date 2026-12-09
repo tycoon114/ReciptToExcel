@@ -37,7 +37,7 @@ class ImportVatDuplicatesTest {
         try(var book=new XSSFWorkbook(new ByteArrayInputStream(ImportWorkbook.create(docs,"2026-08")))){
             assertEquals(2,book.getSheet("통합내역").getLastRowNum());
             assertEquals(1,book.getSheet("카드내역").getLastRowNum());assertEquals(1,book.getSheet("세금계산서").getLastRowNum());
-            assertEquals(2,book.getSheet("중복공제 검토").getLastRowNum());
+            assertEquals(2,book.getSheet("검토내역").getLastRowNum());
             for(var row:book.getSheet("부가세 요약"))if("불공제 분류 세액 (원)".equals(row.getCell(0).getStringCellValue()))assertEquals(0,row.getCell(1).getNumericCellValue());
         }
         docs=choose(service,docs,original,"SEPARATE");assertEquals(20000,total(docs));assertNull(first(docs).excludedVat());

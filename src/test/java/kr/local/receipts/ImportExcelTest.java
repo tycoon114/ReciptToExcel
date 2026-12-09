@@ -83,7 +83,7 @@ class ImportExcelTest {
             }
         }
         try (var book = new XSSFWorkbook(new ByteArrayInputStream(ImportWorkbook.create(service.list(), "")))) {
-            assertEquals(11, book.getNumberOfSheets()); assertEquals("부가세 요약", book.getSheetAt(0).getSheetName());
+            assertEquals(9, book.getNumberOfSheets()); assertEquals("부가세 요약", book.getSheetAt(0).getSheetName());
             assertEquals("카드 부가세 검토", book.getSheetAt(1).getSheetName());
             assertEquals("통합내역", book.getSheetAt(2).getSheetName());
             assertEquals(6, book.getSheet("통합내역").getLastRowNum());
