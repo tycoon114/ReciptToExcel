@@ -70,12 +70,26 @@ jobs:
           $failures = 0
           $errors = 0
           $skipped = 0
+          $suiteTimes = @()
+          $caseTimes = @()
+          $invariant = [System.Globalization.CultureInfo]::InvariantCulture
           foreach ($report in $reports) {
             [xml]$result = Get-Content -LiteralPath $report.FullName -Raw
             $total += [int]$result.testsuite.tests
             $failures += [int]$result.testsuite.failures
             $errors += [int]$result.testsuite.errors
             $skipped += [int]$result.testsuite.skipped
+            $suiteTimes += [pscustomobject]@{
+              Name = ([string]$result.testsuite.name -replace '^kr\.local\.receipts\.', '')
+              Seconds = [double]::Parse([string]$result.testsuite.time, $invariant)
+            }
+            foreach ($case in @($result.testsuite.testcase)) {
+              if ($null -eq $case -or [string]::IsNullOrWhiteSpace([string]$case.time)) { continue }
+              $caseTimes += [pscustomobject]@{
+                Name = (([string]$case.classname -replace '^kr\.local\.receipts\.', '') + '.' + [string]$case.name)
+                Seconds = [double]::Parse([string]$case.time, $invariant)
+              }
+            }
           }
           @(
             '## Automated test results'
@@ -85,6 +99,18 @@ jobs:
             ''
             'Receipt recognition with real Windows OCR and portable EXE launch require separate manual checks.'
           ) | Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY
+          foreach ($section in @(
+            @{ Title = 'Slowest test suites'; Items = $suiteTimes },
+            @{ Title = 'Slowest individual tests'; Items = $caseTimes }
+          )) {
+            @('', ('### ' + $section.Title), '| Test | Seconds |', '| --- | ---: |') | Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY
+            foreach ($item in @($section.Items | Sort-Object Seconds -Descending | Select-Object -First 10)) {
+              $seconds = $item.Seconds.ToString('0.000', $invariant)
+              $name = $item.Name -replace '[|\r\n]', ' '
+              "| $name | $seconds |" | Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY
+            }
+          }
+
 
       # 실패했을 때도 상세 결과를 내려받을 수 있도록 작은 테스트 보고서만 7일 보관합니다.
       - name: Save test reports

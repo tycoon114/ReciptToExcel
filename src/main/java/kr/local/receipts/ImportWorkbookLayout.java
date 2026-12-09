@@ -3,6 +3,7 @@ package kr.local.receipts;
 import java.util.*;
 import org.apache.poi.ss.usermodel.SheetVisibility;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
+import org.openxmlformats.schemas.spreadsheetml.x2006.main.CTCol;
 
 /** 금액·판정 계산과 분리한 제출용 엑셀 표시 구성. 원본 열과 숨김 시트를 보존합니다. */
 final class ImportWorkbookLayout {
@@ -43,10 +44,33 @@ final class ImportWorkbookLayout {
         }
         book.setActiveSheet(0);book.setSelectedTab(0);book.setFirstVisibleTab(0);
         var sheet=book.getSheet("통합내역");
-        sheet.groupColumn(MAIN_COLUMNS,ORDER.length-1);
-        sheet.setColumnGroupCollapsed(MAIN_COLUMNS,true);
+
         sheet.createFreezePane(4,1);
         for(int i=0;i<MAIN_COLUMNS;i++)if(i!=16&&i!=17)sheet.setColumnWidth(i,(i==3||i==11||i==14?28:i==4?20:18)*256);
         sheet.setColumnWidth(16,48*256);sheet.setColumnWidth(17,36*256);
+        collapseDetails(sheet);
+    }
+    /** Emit one definition per column. Grouping individually sized columns through the
+     * range helper can create overlapping CTCol ranges and hide only the first column. */
+    private static void collapseDetails(org.apache.poi.xssf.usermodel.XSSFSheet sheet){
+        var worksheet=sheet.getCTWorksheet();
+        var columns=worksheet.getColsArray(0);
+        var original=columns.getColList().stream().map(col->(CTCol)col.copy()).toList();
+        columns.setColArray(new CTCol[0]);
+        for(int i=0;i<ORDER.length;i++){
+            long number=i+1;
+            var col=columns.addNewCol();
+            for(var source:original)if(source.getMin()<=number&&number<=source.getMax())col.set(source);
+            col.setMin(number);col.setMax(number);col.setHidden(i>=MAIN_COLUMNS);
+            col.setOutlineLevel((short)(i>=MAIN_COLUMNS?1:0));
+            if(col.isSetCollapsed())col.unsetCollapsed();
+        }
+        // Excel places the +/- marker on the visible column after a collapsed group.
+        var marker=columns.addNewCol();marker.setMin(ORDER.length+1);marker.setMax(ORDER.length+1);marker.setCollapsed(true);marker.setHidden(false);
+        var format=worksheet.isSetSheetFormatPr()?worksheet.getSheetFormatPr():worksheet.addNewSheetFormatPr();
+        format.setOutlineLevelCol((short)1);
+        var properties=worksheet.isSetSheetPr()?worksheet.getSheetPr():worksheet.addNewSheetPr();
+        var outline=properties.isSetOutlinePr()?properties.getOutlinePr():properties.addNewOutlinePr();
+        outline.setSummaryRight(true);outline.setShowOutlineSymbols(true);
     }
 }

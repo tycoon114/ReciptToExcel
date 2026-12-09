@@ -62,6 +62,11 @@ class ImportReceiptLinksTest {
             assertEquals(11000d,sheet.getRow(1).getCell(ImportWorkbookLayout.column(sheet,"총액 / 이용금액")).getNumericCellValue());assertEquals(61000d,sheet.getRow(3).getCell(ImportWorkbookLayout.column(sheet,"총액 / 이용금액")).getNumericCellValue());
             assertEquals(2,book.getAllPictures().size());assertEquals(4,sheet.getLastRowNum());
             assertFalse(sheet.getRowSumsBelow());
+            // Column folding and receipt-row folding must coexist after serialization.
+            assertFalse(sheet.isColumnHidden(ImportWorkbookLayout.column(sheet,"영수증 사진")));
+            assertFalse(sheet.isColumnHidden(ImportWorkbookLayout.column(sheet,"연결 영수증")));
+            for(int col=ImportWorkbookLayout.MAIN_COLUMNS;col<53;col++)assertTrue(sheet.isColumnHidden(col),"detail column "+col);
+            assertTrue(sheet.getCTWorksheet().getSheetPr().getOutlinePr().getSummaryRight());
             for(int detail:List.of(2,4)) {
                 assertTrue(sheet.getRow(detail).getZeroHeight());
                 assertEquals(1,sheet.getRow(detail).getOutlineLevel());

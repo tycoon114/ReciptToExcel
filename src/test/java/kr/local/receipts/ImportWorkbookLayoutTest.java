@@ -8,6 +8,20 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class ImportWorkbookLayoutTest {
+    @Test void accountDepositWithdrawalAndBalanceStaySeparateFromVat(){
+        var source=new Object[51];source[0]="2026-11-01";source[1]="계좌 입출금";source[2]="거래 상대방";
+        source[6]=50000L;source[7]=30000L;source[8]=120000L;source[14]="KRW";source[15]="계좌 적요";
+        source[31]="기타";source[32]="업무용";source[33]="계좌 메모";source[34]="사용자 확인 완료";
+        source[35]="2026-12-09T00:00:00Z";source[17]="account.xlsx";source[18]="계좌 시트 · 2행";
+        var projected=ImportWorkbookLayout.project(Collections.singletonList(source),Map.of());
+        var row=projected.rows().get(0);var cells=new HashMap<String,Object>();
+        for(int i=0;i<projected.headings().length;i++)cells.put(projected.headings()[i],row[i]);
+        assertEquals(50000L,cells.get("계좌 입금액"));assertEquals(30000L,cells.get("계좌 출금액"));assertEquals(120000L,cells.get("계좌 잔액"));
+        assertNull(cells.get("검토 적용 공급가액"));assertNull(cells.get("검토 적용 부가세"));assertNull(cells.get("총액 / 이용금액"));
+        assertEquals("계좌 적요",cells.get("적요 / 품목"));assertEquals("계좌 메모",cells.get("사용자 메모"));assertEquals("사용자 확인 완료",cells.get("사용 목적 입력 상태"));
+        assertEquals("2026-12-09T00:00:00Z",cells.get("사용자 확인일시"));assertEquals("account.xlsx",cells.get("원본 파일"));
+        assertEquals(50000L,source[6]);assertEquals(30000L,source[7]);
+    }
     @Test void projectionReservesReceiptCellsWithoutReadingPastFinancialData(){
         var source=new Object[51];source[0]="2026-11-01";source[1]="법인카드";source[2]="가상거래처";source[3]=11000L;
         var members=new IdentityHashMap<Object[],String>();members.put(source,"card/row");
@@ -34,6 +48,13 @@ class ImportWorkbookLayoutTest {
             var sheet=book.getSheet("통합내역");assertEquals(53,sheet.getRow(0).getLastCellNum());
             for(int i=0;i<53;i++)assertEquals(i>=ImportWorkbookLayout.MAIN_COLUMNS,sheet.isColumnHidden(i),"column "+i);
             assertTrue(sheet.getColumnOutlineLevel(ImportWorkbookLayout.MAIN_COLUMNS)>0);
+            long previousMax=0;
+            for(var columns:sheet.getCTWorksheet().getColsList())for(var col:columns.getColList()){
+                assertTrue(col.getMin()>previousMax,"Column ranges must not overlap after serialization");
+                assertEquals(col.getMin(),col.getMax());previousMax=col.getMax();
+                if(col.getMin()>ImportWorkbookLayout.MAIN_COLUMNS&&col.getMin()<=53){assertTrue(col.getHidden());assertEquals(1,col.getOutlineLevel());}
+                if(col.getMin()==54)assertTrue(col.getCollapsed(),"Excel expand marker must remain available");
+            }
             assertEquals("거래 구분",sheet.getRow(0).getCell(2).getStringCellValue());
             assertEquals("가상문구",sheet.getRow(1).getCell(3).getStringCellValue());
             assertEquals(11000d,sheet.getRow(1).getCell(5).getNumericCellValue());
