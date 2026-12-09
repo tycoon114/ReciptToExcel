@@ -202,6 +202,7 @@ final class ImportWorkbook {
             summary.add(new Object[]{"카드 차액 보완 부가세 (원)",computedVat,"원화 · 총액-원본 공급가액으로 보완한 세액 · 원본 기재 세액 합계와 구분 · 공제 확정 아님"});
             summary.addAll(registrationRows(documents, month));
             write(book, "부가세 요약", new String[]{"항목", "금액 / 건수", "산정 범위 / 안내"}, summary);
+            ImportVatSummaryLayout.apply(book);
             vatDetails.sort(Comparator.comparing(row -> Objects.toString(row[0], "")));
             write(book, "카드 부가세 검토", new String[]{"거래일", "거래처", "사업자번호", "과세유형", "이용금액", "원본 부가세", "공제 후보 세액", "부가세 검토", "검토 사유", "조회구분", "통화", "원본 파일", "원본 위치", "사용 목적", "업무 관련성", "사용자 메모", "사용 목적 입력 상태", "사용자 확인일시", "보완 저장일시", "보완 후 검토", "원본 적요", "검토 적용 공급가액", "검토 적용 부가세", "금액 보완 상태", "금액 보완 근거", "원본 면세금액", "원본 봉사료", "조정 전 공제 후보", "취소 조정 세액", "검토 보류 후보", "취소 연결 상태", "연결 원본 위치", "취소 검토 사유"}, vatDetails);
 

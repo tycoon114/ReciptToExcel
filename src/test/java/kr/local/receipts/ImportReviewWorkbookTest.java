@@ -62,6 +62,9 @@ class ImportReviewWorkbookTest {
             assertEquals(Map.of("거래 중복",2,"중복 공제",3,"취소·환불",1),counts);
             assertEquals(3,book.getSheet("통합내역").getLastRowNum());
             assertEquals(3000d,summary(book,"공제 후보 세액 (원)"));assertEquals(8000d,summary(book,"중복 공제 조정 후 공제 후보 합계 (원)"));
+            assertEquals(3000d,book.getSheet("부가세 요약").getRow(3).getCell(1).getNumericCellValue());
+            assertEquals(5000d,book.getSheet("부가세 요약").getRow(4).getCell(1).getNumericCellValue());
+            assertEquals(8000d,book.getSheet("부가세 요약").getRow(5).getCell(1).getNumericCellValue());
         }
         assertEquals(55000L,purchase.amount());assertEquals(-22000L,cancel.amount());
     }
