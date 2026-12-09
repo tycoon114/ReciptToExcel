@@ -70,7 +70,7 @@ class ImportInvoiceVatTest {
         try(var book=new XSSFWorkbook(new ByteArrayInputStream(ImportWorkbook.create(service.list(),"2026-11")))) {
             assertEquals(9, book.getNumberOfSheets());
             assertEquals(10000d,summary(book,"매입 세금계산서 공제 후보 소계 (원)"));
-            assertEquals(10000d,book.getSheet("통합내역").getRow(1).getCell(24).getNumericCellValue());
+            assertEquals(10000d,book.getSheet("통합내역").getRow(1).getCell(ImportWorkbookLayout.column(book.getSheet("통합내역"),"공제 후보 세액")).getNumericCellValue());
             assertEquals(10000d,book.getSheet("세금계산서").getRow(1).getCell(column(book.getSheet("세금계산서"),"공제 후보 세액")).getNumericCellValue());
             assertTrue(book.getSheet("카드내역").getLastRowNum()==0);
         }

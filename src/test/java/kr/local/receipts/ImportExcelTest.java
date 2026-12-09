@@ -83,9 +83,9 @@ class ImportExcelTest {
             }
         }
         try (var book = new XSSFWorkbook(new ByteArrayInputStream(ImportWorkbook.create(service.list(), "")))) {
-            assertEquals(9, book.getNumberOfSheets()); assertEquals("부가세 요약", book.getSheetAt(0).getSheetName());
-            assertEquals("카드 부가세 검토", book.getSheetAt(1).getSheetName());
-            assertEquals("통합내역", book.getSheetAt(2).getSheetName());
+            assertEquals(9, book.getNumberOfSheets()); assertEquals("통합내역", book.getSheetAt(0).getSheetName());
+            assertEquals("부가세 요약", book.getSheetAt(1).getSheetName());
+            assertEquals("검토내역", book.getSheetAt(2).getSheetName());
             assertEquals(6, book.getSheet("통합내역").getLastRowNum());
             assertEquals(2, book.getSheet("카드내역").getLastRowNum());
             assertEquals(2, book.getSheet("계좌입출금").getLastRowNum());
@@ -112,7 +112,7 @@ class ImportExcelTest {
                 for (int i = 1; i <= sheet.getLastRowNum(); i++) {
                     String date = sheet.getRow(i).getCell(0).getStringCellValue();
                     assertTrue(date.compareTo(previous) >= 0); previous = date;
-                    assertFalse(sheet.getRow(i).getCell(18).toString().isBlank());
+                    assertFalse(sheet.getRow(i).getCell(ImportWorkbookLayout.column(sheet,"원본 위치")).toString().isBlank());
                 }
             }
         }

@@ -47,8 +47,8 @@ class ImportCardCancellationsTest {
         try(var book=new XSSFWorkbook(new ByteArrayInputStream(ImportWorkbook.create(docs,"2026-08")))) {
             assertEquals(2,book.getSheet("통합내역").getLastRowNum());assertEquals(2,book.getSheet("카드내역").getLastRowNum());
             assertEquals(1,book.getSheet("검토내역").getLastRowNum());
-            assertEquals(10000d,book.getSheet("통합내역").getRow(1).getCell(24).getNumericCellValue());
-            assertEquals(-10000d,book.getSheet("통합내역").getRow(2).getCell(24).getNumericCellValue());
+            assertEquals(10000d,book.getSheet("통합내역").getRow(1).getCell(ImportWorkbookLayout.column(book.getSheet("통합내역"),"공제 후보 세액")).getNumericCellValue());
+            assertEquals(-10000d,book.getSheet("통합내역").getRow(2).getCell(ImportWorkbookLayout.column(book.getSheet("통합내역"),"공제 후보 세액")).getNumericCellValue());
             assertEquals(10000d,summary(book,"취소 조정 전 공제 후보 (원)"));
             assertEquals(-10000d,summary(book,"취소 조정 세액 (원)"));assertEquals(0d,summary(book,"공제 후보 세액 (원)"));
         }
@@ -138,10 +138,10 @@ class ImportCardCancellationsTest {
         assertFalse(ImportCardCancellations.needsReview(result,refund,result.analysis().cardReviews().get(1)));
         try(var book=new XSSFWorkbook(new ByteArrayInputStream(ImportWorkbook.create(docs,"2026-12")))) {
             var combined=book.getSheet("통합내역");assertEquals(2,combined.getLastRowNum());
-            assertEquals(55000d,combined.getRow(1).getCell(3).getNumericCellValue());
-            assertEquals(-22000d,combined.getRow(2).getCell(3).getNumericCellValue());
-            assertEquals(5000d,combined.getRow(1).getCell(24).getNumericCellValue());
-            assertEquals(-2000d,combined.getRow(2).getCell(24).getNumericCellValue());
+            assertEquals(55000d,combined.getRow(1).getCell(ImportWorkbookLayout.column(combined,"총액 / 이용금액")).getNumericCellValue());
+            assertEquals(-22000d,combined.getRow(2).getCell(ImportWorkbookLayout.column(combined,"총액 / 이용금액")).getNumericCellValue());
+            assertEquals(5000d,combined.getRow(1).getCell(ImportWorkbookLayout.column(combined,"공제 후보 세액")).getNumericCellValue());
+            assertEquals(-2000d,combined.getRow(2).getCell(ImportWorkbookLayout.column(combined,"공제 후보 세액")).getNumericCellValue());
             assertEquals(-2000d,summary(book,"취소 조정 세액 (원)"));assertEquals(3000d,summary(book,"공제 후보 세액 (원)"));
             assertEquals(0d,summary(book,"취소 검토 보류 후보 (원)"));
             assertEquals(3000d,book.getSheet("검토내역").getRow(1).getCell(11).getNumericCellValue());

@@ -56,8 +56,8 @@ class ImportTransactionDuplicatesTest {
         assertEquals(2,count(docs));assertEquals("SEPARATE",review(find(docs,"new"),0).status());
         try(var book=new XSSFWorkbook(new ByteArrayInputStream(ImportWorkbook.create(docs,"2026-11")))){
             var sheet=book.getSheet("통합내역");assertEquals(2,sheet.getLastRowNum());
-            assertEquals(61000d,sheet.getRow(1).getCell(3).getNumericCellValue());
-            assertEquals(61000d,sheet.getRow(2).getCell(3).getNumericCellValue());
+            assertEquals(61000d,sheet.getRow(1).getCell(ImportWorkbookLayout.column(sheet,"총액 / 이용금액")).getNumericCellValue());
+            assertEquals(61000d,sheet.getRow(2).getCell(ImportWorkbookLayout.column(sheet,"총액 / 이용금액")).getNumericCellValue());
         }
         service.decide(docs,choice(find(docs,"new"),"SAME"));docs=service.apply(source);
         assertEquals(1,count(docs));assertEquals("SAME",review(find(docs,"new"),0).status());

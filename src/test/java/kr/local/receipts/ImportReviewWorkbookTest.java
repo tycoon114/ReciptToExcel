@@ -44,7 +44,7 @@ class ImportReviewWorkbookTest {
         vat.decide(reviewed,new ImportVatDuplicates.Request(group.groupId(),"SEPARATE",group.version()));reviewed=vat.apply(source);
         try(var book=new XSSFWorkbook(new ByteArrayInputStream(ImportWorkbook.create(reviewed,"2026-11")))){
             assertEquals(9,book.getNumberOfSheets());assertNull(book.getSheet("중복검토"));assertNull(book.getSheet("중복공제 검토"));assertNull(book.getSheet("취소환불 검토"));
-            var sheet=book.getSheet("검토내역");assertEquals("검토내역",book.getSheetAt(3).getSheetName());assertTrue(sheet.getCTWorksheet().isSetAutoFilter());
+            var sheet=book.getSheet("검토내역");assertEquals("검토내역",book.getSheetAt(2).getSheetName());assertTrue(sheet.getCTWorksheet().isSetAutoFilter());
             var counts=new HashMap<String,Integer>();
             for(int i=1;i<=sheet.getLastRowNum();i++){
                 var row=sheet.getRow(i);String kind=row.getCell(column(sheet,"검토 구분")).getStringCellValue();counts.merge(kind,1,Integer::sum);

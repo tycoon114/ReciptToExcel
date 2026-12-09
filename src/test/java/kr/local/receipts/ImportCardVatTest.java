@@ -71,17 +71,17 @@ class ImportCardVatTest {
         byte[] bytes = ImportWorkbook.create(new ImportAnalysis(files, json, data.toString()).list(), "");
         try (var book = new XSSFWorkbook(new ByteArrayInputStream(bytes))) {
             var sheet = book.getSheet("통합내역");
-            assertEquals("부가가치세 일반과세자", sheet.getRow(1).getCell(20).getStringCellValue());
-            assertEquals("테스트 조회", sheet.getRow(1).getCell(21).getStringCellValue());
+            assertEquals("부가가치세 일반과세자", sheet.getRow(1).getCell(ImportWorkbookLayout.column(sheet,"과세유형")).getStringCellValue());
+            assertEquals("테스트 조회", sheet.getRow(1).getCell(ImportWorkbookLayout.column(sheet,"조회구분")).getStringCellValue());
             // The matching cancellation has no original approval number: hold until confirmed.
-            assertTrue(sheet.getRow(1).getCell(24).getStringCellValue().isBlank());
+            assertTrue(sheet.getRow(1).getCell(ImportWorkbookLayout.column(sheet,"공제 후보 세액")).getStringCellValue().isBlank());
             assertEquals(5545d, sheet.getRow(1).getCell(column(sheet,"조정 전 공제 후보")).getNumericCellValue());
             assertEquals(5545d, sheet.getRow(1).getCell(column(sheet,"검토 보류 후보")).getNumericCellValue());
             assertEquals("원거래 · 취소 조정 검토 필요", sheet.getRow(1).getCell(column(sheet,"취소 연결 상태")).getStringCellValue());
-            assertEquals(61000d, sheet.getRow(1).getCell(3).getNumericCellValue());
-            assertEquals(5545d, sheet.getRow(1).getCell(5).getNumericCellValue());
-            assertEquals(10000d, sheet.getRow(3).getCell(24).getNumericCellValue());
-            assertFalse(sheet.getRow(1).getCell(25).getStringCellValue().isBlank());
+            assertEquals(61000d, sheet.getRow(1).getCell(ImportWorkbookLayout.column(sheet,"총액 / 이용금액")).getNumericCellValue());
+            assertEquals(5545d, sheet.getRow(1).getCell(ImportWorkbookLayout.column(sheet,"원본 부가세")).getNumericCellValue());
+            assertEquals(10000d, sheet.getRow(3).getCell(ImportWorkbookLayout.column(sheet,"공제 후보 세액")).getNumericCellValue());
+            assertFalse(sheet.getRow(1).getCell(ImportWorkbookLayout.column(sheet,"검토 사유")).getStringCellValue().isBlank());
         }
         String output = System.getProperty("import.vat-sample-output");
         if (output != null) Files.write(Path.of(output).resolve("통합내역_카드부가세_테스트조회.xlsx"), bytes);
