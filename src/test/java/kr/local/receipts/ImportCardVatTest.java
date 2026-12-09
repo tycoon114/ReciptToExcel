@@ -12,6 +12,10 @@ import tools.jackson.databind.json.JsonMapper;
 import static org.junit.jupiter.api.Assertions.*;
 
 class ImportCardVatTest {
+    private static int column(org.apache.poi.ss.usermodel.Sheet sheet,String name){
+        for(var cell:sheet.getRow(0))if(name.equals(cell.getStringCellValue()))return cell.getColumnIndex();
+        throw new AssertionError("Missing column: "+name);
+    }
     @TempDir Path data;
     private final tools.jackson.databind.ObjectMapper json = JsonMapper.builder().build();
     private final Clock clock = Clock.fixed(Instant.parse("2026-11-27T03:00:00Z"), ZoneOffset.UTC);
@@ -71,9 +75,9 @@ class ImportCardVatTest {
             assertEquals("테스트 조회", sheet.getRow(1).getCell(21).getStringCellValue());
             // The matching cancellation has no original approval number: hold until confirmed.
             assertTrue(sheet.getRow(1).getCell(24).getStringCellValue().isBlank());
-            assertEquals(5545d, sheet.getRow(1).getCell(37).getNumericCellValue());
-            assertEquals(5545d, sheet.getRow(1).getCell(39).getNumericCellValue());
-            assertEquals("원거래 · 취소 조정 검토 필요", sheet.getRow(1).getCell(40).getStringCellValue());
+            assertEquals(5545d, sheet.getRow(1).getCell(column(sheet,"조정 전 공제 후보")).getNumericCellValue());
+            assertEquals(5545d, sheet.getRow(1).getCell(column(sheet,"검토 보류 후보")).getNumericCellValue());
+            assertEquals("원거래 · 취소 조정 검토 필요", sheet.getRow(1).getCell(column(sheet,"취소 연결 상태")).getStringCellValue());
             assertEquals(61000d, sheet.getRow(1).getCell(3).getNumericCellValue());
             assertEquals(5545d, sheet.getRow(1).getCell(5).getNumericCellValue());
             assertEquals(10000d, sheet.getRow(3).getCell(24).getNumericCellValue());

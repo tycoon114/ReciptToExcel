@@ -20,6 +20,7 @@ window.MonthlyResults = (() => {
     el("results-test-lookup").disabled=reviewing || exporting || !valid;
     el("results-clear-test-lookup").disabled=reviewing || exporting || !documents.some(sourceDocument=>
       (sourceDocument.analysis.cardReviews || []).some(tax=>tax.mode==="TEST"));
+    AnnotationInputStatus.renderMonthly(documents,valid?monthInput.value:"",reviewing||exporting);
     const monthlyExport=el("results-export-scope").value==="month";
     const hasExportRows=documents.some(sourceDocument=>sourceDocument.file.kind!=="RECEIPT_PHOTO" &&
       sourceDocument.analysis.rows.some(row=>TransactionDuplicates.included(sourceDocument,row) && (!monthlyExport || (valid && row.date.startsWith(monthInput.value+"-")))));

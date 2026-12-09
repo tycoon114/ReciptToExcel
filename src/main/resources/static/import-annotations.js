@@ -16,9 +16,20 @@ window.ImportAnnotationsEditor=(()=>{
   }
   function originalValues(item){return {purpose:item.value?.purpose || "",businessRelation:item.value?.businessRelation || "미확인",memo:item.value?.memo || "",description:item.value?.description ?? item.row.description ?? ""};}
   function values(item){return drafts.get(key(item)) || originalValues(item);}
+  const fields=["purpose","businessRelation","memo","description"];
+  function sameContent(a,b){return fields.every(name=>a[name]===b[name]);}
+  function draftStatus(item){
+    const current=values(item),action=current.confirmationAction||"KEEP";
+    return AnnotationInputStatus.status({...current,confirmedAt:action==="CONFIRM"?"pending":action==="UNCONFIRM"||!sameContent(current,originalValues(item))?"":item.value?.confirmedAt});
+  }
+  function invalidate(item,current){
+    if(!sameContent(current,values(item))&&(item.value?.confirmedAt||current.confirmationAction==="CONFIRM"))current.confirmationAction="UNCONFIRM";
+    return current;
+  }
   function remember(item,current,target=drafts){
     const original=originalValues(item);
-    if(["purpose","businessRelation","memo","description"].every(name=>current[name]===original[name]))target.delete(key(item));
+    const action=current.confirmationAction||"KEEP";
+    if(sameContent(current,original)&&action!=="CONFIRM"&&(action!=="UNCONFIRM"||!item.value?.confirmedAt))target.delete(key(item));
     else target.set(key(item),current);
   }
   function message(text,error=false){
@@ -27,14 +38,14 @@ window.ImportAnnotationsEditor=(()=>{
   function applyBulk(){
     if(saving)return;
     const purpose=el("annotations-bulk-purpose").value,relation=el("annotations-bulk-relation").value;
-    const targets=filteredRows().filter(item=>selectedKeys.has(key(item)));
+    const targets=rows.filter(item=>selectedKeys.has(key(item)));
     if(!targets.length||!purpose&&!relation)return;
     const next=new Map(drafts);
     for(const item of targets){
       const current={...values(item)};
       if(purpose)current.purpose=purpose;
       if(relation)current.businessRelation=relation;
-      remember(item,current,next);
+      remember(item,invalidate(item,current),next);
     }
     if(next.size>1000){message("미저장 변경은 한 번에 1,000건까지 저장할 수 있습니다. 기존 변경을 먼저 저장하거나 선택 건수를 줄여 주세요.",true);return;}
     const changedCount=targets.filter(item=>JSON.stringify(values(item))!==JSON.stringify(next.get(key(item))||originalValues(item))).length;
@@ -42,8 +53,18 @@ window.ImportAnnotationsEditor=(()=>{
     message(changedCount?"선택한 거래 중 "+changedCount+"건에 일괄 입력했습니다. 내용을 확인한 뒤 ‘저장·재검토’를 눌러 주세요.":"선택한 거래가 이미 같은 값입니다. 기존 미저장 변경이 있다면 ‘저장·재검토’를 눌러 주세요.");
   }
   function changed(item,name,value){
-    remember(item,{...values(item),[name]:value});
+    remember(item,invalidate(item,{...values(item),[name]:value}));
     updateActions();
+  }
+  function applyConfirmation(action){
+    if(saving)return;
+    const targets=rows.filter(item=>selectedKeys.has(key(item)));if(!targets.length)return;
+    const incomplete=targets.filter(item=>!AnnotationInputStatus.complete(values(item)));
+    if(action==="CONFIRM"&&incomplete.length){message("선택"+" 거래 중 "+incomplete.length+"건은 사용 목적 또는 업무 관련성이 미입력입니다. 먼저 입력해 주세요.",true);return;}
+    const next=new Map(drafts);
+    for(const item of targets)remember(item,{...values(item),confirmationAction:action},next);
+    if(next.size>1000){message("한 번에 1,000건까지 저장할 수 있습니다. 먼저 저장하거나 선택 건수를 줄여 주세요.",true);return;}
+    drafts=next;render();message("선택 거래의 확인 상태를 변경했습니다. ‘저장·재검토’를 눌러야 반영됩니다.");
   }
   function updateActions(){
     el("annotations-save").disabled=saving || drafts.size===0;
@@ -51,6 +72,15 @@ window.ImportAnnotationsEditor=(()=>{
     el("annotations-dirty").textContent=`미저장 ${drafts.size}건`;
     el("annotations-close").disabled=saving;
     el("annotations-kind").disabled=saving;
+    for(const id of ["annotations-state","annotations-include-excluded"])el(id).disabled=saving;
+    for(const id of ["annotations-confirm","annotations-unconfirm"])el(id).disabled=saving||!selectedKeys.size;
+    const rowIndex=new Map(rows.map(item=>[key(item),item]));
+    for(const node of el("annotations-rows").querySelectorAll("[data-annotation-status]")){
+      const item=rowIndex.get(node.dataset.annotationStatus);if(!item)continue;
+      const state=draftStatus(item),pending=values(item).confirmationAction;
+      node.className="annotation-status annotation-status-"+state.toLowerCase();
+      node.textContent=AnnotationInputStatus.labels[state]+(pending==="CONFIRM"?" · 저장 전":item.value?.confirmedAt&&state!=="CONFIRMED"?" · 재확인 필요":"");
+    }
     el("annotations-previous").disabled=saving || page===0;
     const count=filteredRows().length;
     el("annotations-next").disabled=saving || (page+1)*pageSize>=count;
@@ -65,7 +95,10 @@ window.ImportAnnotationsEditor=(()=>{
       checkbox.closest("tr").classList.toggle("annotation-selected",checkbox.checked);
     }
   }
-  function filteredRows(){const kind=el("annotations-kind").value;return rows.filter(item=>!kind || item.file.kind===kind);}
+  function filteredRows(){
+    const kind=el("annotations-kind").value,state=el("annotations-state").value,excluded=el("annotations-include-excluded").checked;
+    return rows.filter(item=>(!kind||item.file.kind===kind)&&(!state||draftStatus(item)===state)&&(excluded||item.duplicate?.included!==false));
+  }
   function textCell(tr,text){const td=document.createElement("td");td.textContent=text;tr.append(td);return td;}
   function selectCell(tr,item,name,options){
     const td=document.createElement("td"),select=document.createElement("select");
@@ -76,6 +109,7 @@ window.ImportAnnotationsEditor=(()=>{
   }
   function render(){
     const selected=filteredRows(),pages=Math.max(1,Math.ceil(selected.length/pageSize));page=Math.min(page,pages-1);
+    const allowed=new Set(selected.map(key));for(const selectedKey of selectedKeys)if(!allowed.has(selectedKey))selectedKeys.delete(selectedKey);
     const body=el("annotations-rows");body.replaceChildren();
     const money=value=>value==null?"미기재":value.toLocaleString("ko-KR");
     for(const item of selected.slice(page*pageSize,(page+1)*pageSize)){
@@ -94,6 +128,9 @@ window.ImportAnnotationsEditor=(()=>{
       description.setAttribute("aria-label",`${row.date} ${row.party} 적요`);description.placeholder="사용 내용을 적어 주세요";
       description.addEventListener("input",()=>changed(item,"description",description.value));
       source.textContent="원본: "+(row.description || "적요 없음");descriptionCell.append(description,source);tr.append(descriptionCell);
+      const stateCell=document.createElement("td"),state=document.createElement("span");state.dataset.annotationStatus=key(item);stateCell.append(state);
+      if(item.value?.confirmedAt){const time=document.createElement("small");time.textContent="저장된 확인: "+new Date(item.value.confirmedAt).toLocaleString("ko-KR");stateCell.append(time);}
+      tr.append(stateCell);
       selectCell(tr,item,"purpose",purposes);selectCell(tr,item,"businessRelation",relations);
       const td=document.createElement("td"),memo=document.createElement("textarea");memo.rows=2;memo.maxLength=2000;memo.value=values(item).memo;memo.disabled=saving;
       memo.setAttribute("aria-label",`${row.date} ${row.party} 메모`);memo.addEventListener("input",()=>changed(item,"memo",memo.value));td.append(memo);tr.append(td);
@@ -110,9 +147,10 @@ window.ImportAnnotationsEditor=(()=>{
     if(drafts.size && !window.confirm("저장하지 않은 보완 정보가 있습니다. 저장하지 않고 닫을까요?"))return;
     drafts.clear();selectedKeys.clear();el("annotations-dialog").close();
   }
-  function open(){
+  function open(options={}){
     const monthInput=el("results-month");if(!monthInput.validity.valid || !monthInput.value)return;
     month=monthInput.value;drafts.clear();selectedKeys.clear();page=0;el("annotations-kind").value="";
+    el("annotations-state").value=options.status||"";el("annotations-include-excluded").checked=options.includeExcluded!==false;
     el("annotations-bulk-purpose").value="";el("annotations-bulk-relation").value="";
     rows=sourceRows(window.MonthlyResults.getDocuments());
     el("annotations-title").textContent=month+" 사용 목적·업무 관련성 입력";
@@ -147,11 +185,14 @@ window.ImportAnnotationsEditor=(()=>{
     }
     updateActions();
   });
-  el("results-edit-annotations").addEventListener("click",open);
+  el("results-edit-annotations").addEventListener("click",()=>open());
+  for(const button of document.querySelectorAll("[data-annotation-state]"))button.addEventListener("click",()=>open({status:button.dataset.annotationState,includeExcluded:false}));
+  el("annotations-confirm").addEventListener("click",()=>applyConfirmation("CONFIRM"));
+  el("annotations-unconfirm").addEventListener("click",()=>applyConfirmation("UNCONFIRM"));
   el("annotations-save").addEventListener("click",save);el("annotations-close").addEventListener("click",close);
-  el("annotations-kind").addEventListener("change",()=>{
+  for(const id of ["annotations-kind","annotations-state","annotations-include-excluded"])el(id).addEventListener("change",()=>{
     const hadSelection=selectedKeys.size>0;selectedKeys.clear();page=0;render();
-    if(hadSelection)message("자료 종류를 바꾸어 거래 선택을 해제했습니다. 입력한 미저장 내용은 유지됩니다.");
+    if(hadSelection)message("조회 조건을 바꾸어 거래 선택을 해제했습니다. 입력한 미저장 내용은 유지됩니다.");
   });
   el("annotations-previous").addEventListener("click",()=>{page--;render();});el("annotations-next").addEventListener("click",()=>{page++;render();});
   el("annotations-dialog").addEventListener("cancel",event=>{event.preventDefault();close();});

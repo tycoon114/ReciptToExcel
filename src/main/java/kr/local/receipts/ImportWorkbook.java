@@ -157,7 +157,7 @@ final class ImportWorkbook {
             combined.sort(Comparator.comparing((Object[] row) -> row[0].toString().isEmpty() ? "9999-99-99" : row[0].toString())
                     .thenComparing(row -> row[1].toString()).thenComparing(row -> row[17].toString()));
             var combinedWithReceipts=receiptRows(combined,pictureMembers,pictures);
-            write(book, "통합내역", new String[]{"거래일 / 작성일", "자료 종류", "거래처", "총액 / 이용금액", "공급가액", "부가세", "계좌 입금액", "계좌 출금액", "계좌 잔액", "거래 구분", "승인 / 문서번호", "원승인 / 원문서번호", "거래처 사업자번호", "시각", "통화", "적요 / 품목", "추출 확인사항", "원본 파일", "원본 위치", "자료 ID", "과세유형", "조회구분", "조회일시", "부가세 검토", "공제 후보 세액", "검토 사유", "검토 규칙버전", "금액 검증", "금액 차이 (공급가액+부가세-합계)", "금액 검증 사유", "취소·수정 안내", "사용 목적", "업무 관련성", "사용자 메모", "보완 저장일시", "보완 후 검토", "원본 적요", "조정 전 공제 후보", "취소 조정 세액", "검토 보류 후보", "취소 연결 상태", "연결 원본 위치", "취소 검토 사유", "영수증 사진", "연결 영수증"}, combinedWithReceipts);
+            write(book, "통합내역", new String[]{"거래일 / 작성일", "자료 종류", "거래처", "총액 / 이용금액", "공급가액", "부가세", "계좌 입금액", "계좌 출금액", "계좌 잔액", "거래 구분", "승인 / 문서번호", "원승인 / 원문서번호", "거래처 사업자번호", "시각", "통화", "적요 / 품목", "추출 확인사항", "원본 파일", "원본 위치", "자료 ID", "과세유형", "조회구분", "조회일시", "부가세 검토", "공제 후보 세액", "검토 사유", "검토 규칙버전", "금액 검증", "금액 차이 (공급가액+부가세-합계)", "금액 검증 사유", "취소·수정 안내", "사용 목적", "업무 관련성", "사용자 메모", "사용 목적 입력 상태", "사용자 확인일시", "보완 저장일시", "보완 후 검토", "원본 적요", "조정 전 공제 후보", "취소 조정 세액", "검토 보류 후보", "취소 연결 상태", "연결 원본 위치", "취소 검토 사유", "영수증 사진", "연결 영수증"}, combinedWithReceipts);
             embedReceipts(book,combinedWithReceipts,pictureMembers,pictures);
             var summary = new ArrayList<Object[]>(List.of(
                     new Object[]{"조회 범위", month.isEmpty() ? "등록 자료 전체" : month, "거래일 기준 · 카드 내역만 집계"},
@@ -188,17 +188,18 @@ final class ImportWorkbook {
             if(held.isEmpty())summary.add(new Object[]{"집계 보류 건수",0,"미결 중복 후보 없음"});
             summary.addAll(invoiceSummaryRows(documents,month));
             summary.addAll(vatDuplicateSummary(documents,month));
+            summary.addAll(annotationSummaryRows(documents,month));
             summary.addAll(registrationRows(documents, month));
             write(book, "부가세 요약", new String[]{"항목", "금액 / 건수", "산정 범위 / 안내"}, summary);
             vatDetails.sort(Comparator.comparing(row -> Objects.toString(row[0], "")));
-            write(book, "카드 부가세 검토", new String[]{"거래일", "거래처", "사업자번호", "과세유형", "이용금액", "원본 부가세", "공제 후보 세액", "부가세 검토", "검토 사유", "조회구분", "통화", "원본 파일", "원본 위치", "사용 목적", "업무 관련성", "사용자 메모", "보완 저장일시", "보완 후 검토", "원본 적요", "조정 전 공제 후보", "취소 조정 세액", "검토 보류 후보", "취소 연결 상태", "연결 원본 위치", "취소 검토 사유"}, vatDetails);
+            write(book, "카드 부가세 검토", new String[]{"거래일", "거래처", "사업자번호", "과세유형", "이용금액", "원본 부가세", "공제 후보 세액", "부가세 검토", "검토 사유", "조회구분", "통화", "원본 파일", "원본 위치", "사용 목적", "업무 관련성", "사용자 메모", "사용 목적 입력 상태", "사용자 확인일시", "보완 저장일시", "보완 후 검토", "원본 적요", "조정 전 공제 후보", "취소 조정 세액", "검토 보류 후보", "취소 연결 상태", "연결 원본 위치", "취소 검토 사유"}, vatDetails);
             book.setSheetOrder("부가세 요약", 0);
             book.setSheetOrder("카드 부가세 검토", 1);
             book.setSheetOrder("통합내역", 2);
             book.setActiveSheet(0); book.setSelectedTab(0);
-            write(book, "카드내역", new String[]{"사용일자", "시각", "구분", "가맹점", "거래처 사업자번호", "승인번호", "원승인번호", "이용금액", "공급가액", "부가세", "통화", "적요", "추출 확인사항", "원본 파일", "페이지 / 시트", "원본 행", "자료 ID", "과세유형", "조회구분", "조회일시", "부가세 검토", "공제 후보 세액", "검토 사유", "검토 규칙버전", "금액 검증", "금액 차이 (공급가액+부가세-합계)", "금액 검증 사유", "취소·수정 안내", "사용 목적", "업무 관련성", "사용자 메모", "보완 저장일시", "보완 후 검토", "원본 적요", "중복 검토", "집계 반영", "비교 대상", "중복 검토 사유", "중복 판단일시", "조정 전 공제 후보", "취소 조정 세액", "검토 보류 후보", "취소 연결 상태", "연결 원본 위치", "취소 검토 사유"}, cards);
-            write(book, "계좌입출금", new String[]{"거래일자", "시각", "거래 상대방", "입금액", "출금액", "거래 후 잔액", "통화", "적요", "추출 확인사항", "원본 파일", "페이지 / 시트", "원본 행", "자료 ID", "사용 목적", "업무 관련성", "사용자 메모", "보완 저장일시", "보완 후 검토", "원본 적요", "중복 검토", "집계 반영", "비교 대상", "중복 검토 사유", "중복 판단일시"}, accounts);
-            write(book, "세금계산서", new String[]{"매출·매입", "작성일자", "거래처", "거래처 사업자번호", "문서 번호", "원문서 번호", "공급가액", "부가세", "합계금액", "품목·수정 사유", "추출 확인사항", "원본 파일", "페이지 / 시트", "자료 ID", "금액 검증", "금액 차이 (공급가액+부가세-합계)", "금액 검증 사유", "취소·수정 안내", "사용 목적", "업무 관련성", "사용자 메모", "보완 저장일시", "보완 후 검토", "원본 적요", "중복 검토", "집계 반영", "비교 대상", "중복 검토 사유", "중복 판단일시", "부가세 검토", "공제 후보 세액", "검토 사유", "검토 규칙버전"}, invoices);
+            write(book, "카드내역", new String[]{"사용일자", "시각", "구분", "가맹점", "거래처 사업자번호", "승인번호", "원승인번호", "이용금액", "공급가액", "부가세", "통화", "적요", "추출 확인사항", "원본 파일", "페이지 / 시트", "원본 행", "자료 ID", "과세유형", "조회구분", "조회일시", "부가세 검토", "공제 후보 세액", "검토 사유", "검토 규칙버전", "금액 검증", "금액 차이 (공급가액+부가세-합계)", "금액 검증 사유", "취소·수정 안내", "사용 목적", "업무 관련성", "사용자 메모", "사용 목적 입력 상태", "사용자 확인일시", "보완 저장일시", "보완 후 검토", "원본 적요", "중복 검토", "집계 반영", "비교 대상", "중복 검토 사유", "중복 판단일시", "조정 전 공제 후보", "취소 조정 세액", "검토 보류 후보", "취소 연결 상태", "연결 원본 위치", "취소 검토 사유"}, cards);
+            write(book, "계좌입출금", new String[]{"거래일자", "시각", "거래 상대방", "입금액", "출금액", "거래 후 잔액", "통화", "적요", "추출 확인사항", "원본 파일", "페이지 / 시트", "원본 행", "자료 ID", "사용 목적", "업무 관련성", "사용자 메모", "사용 목적 입력 상태", "사용자 확인일시", "보완 저장일시", "보완 후 검토", "원본 적요", "중복 검토", "집계 반영", "비교 대상", "중복 검토 사유", "중복 판단일시"}, accounts);
+            write(book, "세금계산서", new String[]{"매출·매입", "작성일자", "거래처", "거래처 사업자번호", "문서 번호", "원문서 번호", "공급가액", "부가세", "합계금액", "품목·수정 사유", "추출 확인사항", "원본 파일", "페이지 / 시트", "자료 ID", "금액 검증", "금액 차이 (공급가액+부가세-합계)", "금액 검증 사유", "취소·수정 안내", "사용 목적", "업무 관련성", "사용자 메모", "사용 목적 입력 상태", "사용자 확인일시", "보완 저장일시", "보완 후 검토", "원본 적요", "중복 검토", "집계 반영", "비교 대상", "중복 검토 사유", "중복 판단일시", "부가세 검토", "공제 후보 세액", "검토 사유", "검토 규칙버전"}, invoices);
             write(book, "처리현황", new String[]{"원본 파일", "자료 종류", "분석 상태", "범위 내 추출 건수", "분석일시", "확인 페이지", "안내", "자료 ID", "파일 통화 보완", "통화 보완 저장일시"}, states);
             write(book,"검토내역",ImportReviewRows.HEADINGS,ImportReviewRows.combine(duplicateDetails,vatDuplicateRows(documents,month),cancellationDetails));
             book.setSheetOrder("검토내역",3);
@@ -265,6 +266,18 @@ final class ImportWorkbook {
                 new Object[]{"매입 세금계산서 불공제 검토 세액 (원)",excluded,"개인용·거래처 식사·접대 등 입력에 따른 제외 세액"},
                 new Object[]{"세금계산서 검토 필요 (건)",pending,"사용 목적·업무 관련성·금액·구분·수정 여부 등 확인"});
     }
+    private static List<Object[]> annotationSummaryRows(List<ImportAnalysis.Document> documents,String month){
+        long empty=0,entered=0,confirmed=0,excluded=0;
+        for(var doc:documents)if(doc.file().kind()!=ImportFiles.Kind.RECEIPT_PHOTO)for(var row:doc.analysis().rows()){
+            if(!included(row,month))continue;
+            if(!ImportTransactionDuplicates.included(doc,row)){excluded++;continue;}
+            switch(ImportAnnotations.status(doc.annotations().get(row.annotationKey()))){case "CONFIRMED"->confirmed++;case "ENTERED"->entered++;default->empty++;}
+        }
+        return List.of(new Object[]{"사용 목적 미입력 (건)",empty,"사용 목적 미선택 또는 업무 관련성 미확인 · 집계 포함 거래 기준"},
+            new Object[]{"사용 목적 입력됨 (건)",entered,"내용 입력 후 사용자 확인 전 · 수정 후 재확인 필요 포함"},
+            new Object[]{"사용 목적 사용자 확인 완료 (건)",confirmed,"거래 설명에 대한 사용자 확인 · 영수증 연결 확인이나 세무상 공제 확정과 별개"},
+            new Object[]{"사용 목적 현황 집계 제외 (건)",excluded,"거래 중복으로 집계 보류·제외된 원본 행 · 별도 열람 가능"});
+    }
     private static List<Object[]> registrationRows(List<ImportAnalysis.Document> documents, String month) {
         var values = new ArrayList<Object[]>();
         values.add(new Object[]{"자료 등록 현황", "등록 자료 없음 ≠ 실제 거래 없음", "파일이 있어도 미분석·날짜 미확인 내역은 선택 월에서 빠질 수 있습니다. [개발 테스트]는 생성한 가상 내역입니다."});
@@ -299,10 +312,10 @@ final class ImportWorkbook {
         return new Object[]{value.baseVat(),value.adjustmentVat(),value.heldVat(),value.label(),related,value.reason()};
     }
     private static Object[] supplementCells(ImportAnnotations.Value value, ImportFiles.Kind kind, String originalDescription) {
-        if (value == null) return new Object[]{"", "", "", "", "", originalDescription};
+        if (value == null) return new Object[]{"", "", "", "미입력", "", "", "", originalDescription};
         String status = kind == ImportFiles.Kind.CARD_PDF ? "저장된 조회·보완 정보로 재검토" : kind == ImportFiles.Kind.TAX_INVOICE
                 ? "기재자료·보완 정보로 매입 부가세 재검토" : "보완 정보 저장 · 부가세 추가 집계 안 함";
-        return new Object[]{value.purpose(), value.businessRelation(), value.memo(), value.updatedAt(), status, originalDescription};
+        return new Object[]{value.purpose(), value.businessRelation(), value.memo(), ImportAnnotations.label(value), value.confirmedAt(), value.updatedAt(), status, originalDescription};
     }
 
     private static Object[] amountCells(ImportAnalysis.Transaction row, ImportFiles.Kind kind) {
@@ -342,7 +355,7 @@ final class ImportWorkbook {
             String member=members.get(transaction);
             if(member!=null&&!pictures.getOrDefault(member,List.of()).isEmpty()) {
                 // Keep date and every financial cell blank so evidence never repeats transaction amounts.
-                var evidence=new Object[45];evidence[2]="위 거래의 영수증";result.add(evidence);
+                var evidence=new Object[47];evidence[2]="위 거래의 영수증";result.add(evidence);
             }
         }
         return result;

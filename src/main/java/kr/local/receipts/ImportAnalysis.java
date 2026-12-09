@@ -295,11 +295,11 @@ public class ImportAnalysis {
             throw ReceiptService.bad("저장할 보완 정보를 1~1,000건 선택해 주세요.");
         String selected = month(request.month());
         if (selected.isEmpty()) throw ReceiptService.bad("보완할 월을 선택해 주세요.");
-        var allowed = new HashSet<String>();
+        var allowed = new HashMap<String,Transaction>();
         for (var document : list()) {
             if (document.file().kind() == ImportFiles.Kind.RECEIPT_PHOTO) continue;
             for (var row : document.analysis().rows())
-                if (ImportWorkbook.included(row, selected)) allowed.add(ImportAnnotations.key(document.file().id(), row.annotationKey()));
+                if (ImportWorkbook.included(row, selected)) allowed.put(ImportAnnotations.key(document.file().id(), row.annotationKey()),row);
         }
         var state = annotations.read();
         var values = new LinkedHashMap<>(state.values()); var history = new ArrayList<>(state.history());
@@ -307,15 +307,13 @@ public class ImportAnalysis {
         for (var edit : request.edits()) {
             if (edit == null) throw ReceiptService.bad("보완 정보 형식을 확인해 주세요.");
             String key = ImportAnnotations.key(edit.documentId(), edit.rowKey());
-            if (!allowed.contains(key) || !seen.add(key)) throw new org.springframework.web.server.ResponseStatusException(
+            if (!allowed.containsKey(key) || !seen.add(key)) throw new org.springframework.web.server.ResponseStatusException(
                     org.springframework.http.HttpStatus.CONFLICT, "대상 거래가 변경되었거나 삭제되었습니다. 창을 다시 열어 확인해 주세요.");
             var before = values.get(key);
             if (!Objects.toString(edit.expectedRevision(), "").equals(before == null ? "" : before.revision()))
                 throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.CONFLICT,
                         "다른 창에서 보완 정보가 변경되었습니다. 창을 다시 열어 확인해 주세요.");
-            var value = ImportAnnotations.value(edit);
-            if (edit.description() == null && before != null)
-                value = new ImportAnnotations.Value(value.purpose(), value.businessRelation(), value.memo(), value.updatedAt(), value.revision(), before.description());
+            var value = ImportAnnotations.resolve(edit,before,allowed.get(key));
             values.put(key, value); history.add(new ImportAnnotations.Change(key, before, value, value.updatedAt()));
         }
         annotations.save(new ImportAnnotations.State(values, history));
