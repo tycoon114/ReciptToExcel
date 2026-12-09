@@ -122,7 +122,8 @@ window.ImportAnnotationsEditor=(()=>{
       textCell(tr,row.date);textCell(tr,labels[item.file.kind]);textCell(tr,row.party);
       const original=item.file.kind==="ACCOUNT_PDF"?`입금 ${money(row.deposit)} / 출금 ${money(row.withdrawal)}`:
         `합계 ${money(row.amount)} / 공급가액 ${money(row.supply)} / 부가세 ${money(row.vat)}`;
-      textCell(tr,original+" · "+(row.currency || "통화 미확인"));
+      textCell(tr,original+" · "+(row.currency || "통화 미확인")+(row.amountCompletion?.code==="COMPLETED"?
+        " / 차액 보완: 공급가액 "+money(row.amountCompletion.supply)+" · 부가세 "+money(row.amountCompletion.vat):row.amountCompletion?.code==="BLOCKED"?" / 차액 보완 보류":""));
       const descriptionCell=document.createElement("td"),description=document.createElement("textarea"),source=document.createElement("small");
       description.rows=2;description.maxLength=2000;description.value=values(item).description;description.disabled=saving;
       description.setAttribute("aria-label",`${row.date} ${row.party} 적요`);description.placeholder="사용 내용을 적어 주세요";

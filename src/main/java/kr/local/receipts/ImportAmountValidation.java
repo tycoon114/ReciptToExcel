@@ -11,6 +11,9 @@ public final class ImportAmountValidation {
         String notice = negative(row.amount()) || negative(row.supply()) || negative(row.vat())
                 || Objects.toString(row.type(), "").contains("취소") || Objects.toString(row.description(), "").contains("수정")
                 ? "음수·취소·수정 내역은 원거래와 별도 확인하세요. 부호를 유지해 검증했습니다." : "";
+        var completion=row.amountCompletion();
+        if(completion.completed())return new Result("COMPLETED","차액 보완",null,completion.reason(),notice);
+        if(Set.of("BLOCKED","INVALID","OUT_OF_RANGE").contains(completion.code()))return new Result("MISSING","차액 보완 보류",null,completion.reason(),notice);
         var missing = new ArrayList<String>();
         if (row.supply() == null) missing.add("공급가액");
         if (row.vat() == null) missing.add("부가세");

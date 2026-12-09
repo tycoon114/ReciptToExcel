@@ -175,6 +175,8 @@ final class ImportPdfParser {
             case "일자", "거래일", "이용일", "사용일", "매출일자" -> "date";
             case "금액", "총액" -> "amount";
             case "매출금액" -> kind == ImportFiles.Kind.CARD_PDF ? "amount" : "";
+            case "면세금액", "면세", "비과세금액", "비과세" -> kind==ImportFiles.Kind.CARD_PDF?"exempt":"";
+            case "봉사료", "서비스료", "봉사료금액" -> kind==ImportFiles.Kind.CARD_PDF?"service":"";
             case "입금", "맡기신금액" -> "deposit";
             case "출금", "찾으신금액" -> "withdrawal";
             case "거래처", "상호", "이용하신곳", "받는분", "보낸분" -> "party";

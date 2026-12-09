@@ -120,8 +120,8 @@ final class ImportVatDuplicates {
             String version=hash(material.toString());
             boolean oneToOne=initial.size()==2;
             boolean cancellation=initial.stream().anyMatch(x->ImportCardCancellations.review(x.doc(),x.row())!=null);
-            var supplies=initial.stream().map(x->x.row().supply()).filter(Objects::nonNull).distinct().toList();
-            var taxes=initial.stream().map(x->x.row().vat()).filter(Objects::nonNull).distinct().toList();
+            var supplies=initial.stream().map(x->x.row().effectiveSupply()).filter(Objects::nonNull).distinct().toList();
+            var taxes=initial.stream().map(x->x.row().effectiveVat()).filter(Objects::nonNull).distinct().toList();
             var purposes=initial.stream().map(x->x.doc().annotations().get(x.row().annotationKey())).filter(Objects::nonNull).map(x->x.purpose()+"/"+x.businessRelation()).distinct().toList();
             boolean blocked=initial.stream().map(x->x.doc().annotations().get(x.row().annotationKey())).filter(Objects::nonNull)
                     .anyMatch(x->"개인용".equals(x.businessRelation())||"거래처 식사·접대".equals(x.purpose()));

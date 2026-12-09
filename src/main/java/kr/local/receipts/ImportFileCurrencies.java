@@ -52,7 +52,7 @@ final class ImportFileCurrencies {
             String warning=clean(row.warning());
             rows.add(new ImportAnalysis.Transaction(row.page(),row.line(),row.date(),row.time(),row.party(),row.businessNumber(),row.type(),row.reference(),row.originalReference(),
                     row.amount(),row.supply(),row.vat(),row.deposit(),row.withdrawal(),row.balance(),row.description(),"KRW",warning,row.sheet(),
-                    row.sourceCurrency()==null?row.currency():row.sourceCurrency()));
+                    row.sourceCurrency()==null?row.currency():row.sourceCurrency(),row.cardAmountInput()));
             replacements.put(row.page()+"/"+Objects.toString(row.sheet(),"")+"/"+row.line()+"행 "+row.warning(),warning.isEmpty()?"":row.line()+"행 "+warning);
         }
         var issues=new ArrayList<ImportAnalysis.Issue>();

@@ -102,7 +102,7 @@ public final class VatDeductionReview {
             } catch (Exception error) { return review("세금계산서 적용일이 명확하지 않습니다.", "DATE_UNKNOWN"); }
         }
         if (e.vatAmount() == null || e.supplyAmount() == null)
-            return review("공급가액·부가세가 미확인입니다. 없는 세액을 총액에서 계산하거나 0원으로 간주하지 않습니다.", "TAX_UNKNOWN");
+            return review((e.supplyAmount()==null&&e.vatAmount()==null?"공급가액·부가세":e.supplyAmount()==null?"공급가액":"부가세")+"가 미확인입니다. 금액 구성을 확인하고 빈칸을 0원으로 간주하지 않습니다.", "TAX_UNKNOWN");
         String original = s(e.ocrText()).replaceAll("\\s", "");
         boolean card = Set.of("법인카드", "개인카드", "카드").contains(s(e.paymentMethod()));
         boolean cashReceipt = original.contains("현금영수증") && original.contains("지출증빙");

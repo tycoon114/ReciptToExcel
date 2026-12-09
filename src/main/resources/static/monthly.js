@@ -65,12 +65,15 @@ window.MonthlyResults = (() => {
     const missingVat=eligibleCardItems.filter(item=>item.row.vat==null).length;
     const hasCards=documents.some(sourceDocument=>sourceDocument.file.kind==="CARD_PDF" && sourceDocument.analysis.rows.length>0);
     el("results-vat-total").textContent=valid && hasCards?eligibleCardItems.reduce((sum,item)=>sum+(item.row.vat ?? 0),0).toLocaleString("ko-KR")+"원":"—";
-    el("results-vat-total-note").textContent=missingVat?`세액 미기재 ${missingVat}건 · 기재된 세액만 합산`:"원본 기재 세액 합계 · 취소·확인 필요 포함";
+    const completedItems=eligibleCardItems.filter(item=>item.row.amountCompletion?.code==="COMPLETED");
+    const computedVatItems=completedItems.filter(item=>item.row.vat==null&&item.row.currency==="KRW");
+    el("results-vat-total-note").textContent=(missingVat?`원본 세액 미기재 ${missingVat}건 · 기재된 세액만 합산`:"원본 기재 세액 합계 · 취소·확인 필요 포함")+
+      (completedItems.length?" / 차액 보완 "+completedItems.length+"건 · 보완 부가세 "+computedVatItems.reduce((sum,item)=>sum+item.row.amountCompletion.vat,0).toLocaleString("ko-KR")+"원(원본 합계와 별도)":"");
     const body=el("results-vat-rows");body.replaceChildren();
     cardItems.sort((a,b)=>a.row.date.localeCompare(b.row.date));
     for(const item of cardItems.slice(0,200)){
       const tax=item.tax,row=item.row,tr=document.createElement("tr");
-      const values=[row.date,row.party,tax?.lookup?.taxType || "미조회",money(row.vat),!item.included || CardCancellationReview.effective(item.doc,row,tax)==null?"—":money(CardCancellationReview.effective(item.doc,row,tax)),
+      const values=[row.date,row.party,tax?.lookup?.taxType || "미조회",(row.vat==null&&row.amountCompletion?.code==="COMPLETED"?"원본 미기재 / 차액 보완 "+money(row.amountCompletion.vat):money(row.vat)),!item.included || CardCancellationReview.effective(item.doc,row,tax)==null?"—":money(CardCancellationReview.effective(item.doc,row,tax)),
         item.doc.vatDuplicateReviews?.[row.annotationKey]?.label || item.cancellation?.label || tax?.review?.label || "미조회",item.doc.vatDuplicateReviews?.[row.annotationKey]?.reason || (item.cancellation?item.cancellation.reason+(item.cancellation.role==="ORIGINAL" && tax?" / 원거래 검토: "+(tax.displayReason || tax.review.reason):""):null) || tax?.displayReason || tax?.review?.reason || "카드 과세유형·부가세 검토를 실행해 주세요.",tax?(tax.mode==="TEST"?"테스트 조회":tax.mode==="LIVE"?"국세청 실제 조회":"미조회"):"미조회",item.annotation?.purpose || "—",item.annotation?.businessRelation || "미입력",item.annotation?.memo || "—",item.annotation?.description ?? row.description ?? "—",item.duplicate?.label || "집계 포함"];
       values.forEach(value=>{const cell=document.createElement("td");cell.textContent=value;tr.append(cell);});body.append(tr);
     }
@@ -81,7 +84,7 @@ window.MonthlyResults = (() => {
       "자료 가져오기에서 카드 과세유형·부가세 검토를 실행하세요. 테스트 조회는 가상 응답을 사용합니다.";
     el("results-vat-candidate").textContent=cardReviews.length?eligibleCardItems.filter(item=>item.row.currency==="KRW").reduce((sum,item)=>sum+(CardCancellationReview.effective(item.doc,item.row,item.tax) ?? 0),0).toLocaleString("ko-KR")+"원":"—";
     const excluded=cardReviews.filter(item=>item.tax.review.code==="NON_DEDUCTIBLE");
-    el("results-vat-excluded").textContent=cardReviews.length?(excluded.some(item=>item.row.vat==null)?"세액 미확인 포함":excluded.reduce((sum,item)=>sum+(item.row.vat ?? 0),0).toLocaleString("ko-KR")+"원"):"—";
+    el("results-vat-excluded").textContent=cardReviews.length?(excluded.some(item=>item.row.effectiveVat==null)?"세액 미확인 포함":excluded.reduce((sum,item)=>sum+(item.row.effectiveVat ?? 0),0).toLocaleString("ko-KR")+"원"):"—";
     const cardCount=kindRows("CARD_PDF").length;
     el("results-vat-pending").textContent=cardCount?eligibleCardItems.filter(item=>CardCancellationReview.needsReview(item.doc,item.row,item.tax)).length+"건":"—";
     const detail = el("results-analysis-detail"); detail.replaceChildren();
@@ -108,7 +111,7 @@ window.MonthlyResults = (() => {
         .map(row=>({row,file:sourceDocument.file,check:row.amountValidation})));
     const count=code=>items.filter(item=>item.check?.code===code).length;
     const notices=items.filter(item=>item.check?.notice).length;
-    el("results-amount-summary").textContent=`총 ${items.length}건 · 일치 ${count("MATCH")}건 · 불일치 ${count("MISMATCH")}건 · 정보 부족 ${count("MISSING")}건 · 기타 확인 ${items.filter(item=>!item.check || item.check.code==="OUT_OF_RANGE").length}건 · 취소/수정 안내 ${notices}건`;
+    el("results-amount-summary").textContent=`총 ${items.length}건 · 일치 ${count("MATCH")}건 · 차액 보완 ${count("COMPLETED")}건 · 불일치 ${count("MISMATCH")}건 · 정보 부족 ${count("MISSING")}건 · 기타 확인 ${items.filter(item=>!item.check || item.check.code==="OUT_OF_RANGE").length}건 · 취소/수정 안내 ${notices}건`;
     const selected=items.filter(item=>el("results-amount-filter").value!=="review" || item.check?.code!=="MATCH" || item.check?.notice)
       .sort((a,b)=>a.row.date.localeCompare(b.row.date));
     const body=el("results-amount-rows");body.replaceChildren();
@@ -117,7 +120,8 @@ window.MonthlyResults = (() => {
       const tr=document.createElement("tr");
       const place=file.name+" · "+(row.sheet?row.sheet+" · ":row.page+"쪽 · ")+row.line+"행";
       const values=[row.date,file.kind==="CARD_PDF"?"법인카드":"세금계산서 · "+(row.type || "구분 미확인"),row.party,
-        money(row.supply),money(row.vat),money(row.amount),row.currency || "미확인",check?.label || "검증 결과 없음",
+        (row.amountCompletion?.code==="COMPLETED"&&row.supply==null?"원본 미기재 / 차액 보완 "+money(row.amountCompletion.supply):money(row.supply)),
+        (row.amountCompletion?.code==="COMPLETED"&&row.vat==null?"원본 미기재 / 차액 보완 "+money(row.amountCompletion.vat):money(row.vat)),money(row.amount),row.currency || "미확인",check?.label || "검증 결과 없음",
         check?.difference==null?"—":money(check.difference),check?[check.reason,check.notice].filter(Boolean).join(" · "):"프로그램을 재시작한 뒤 다시 확인해 주세요.",place];
       values.forEach((value,index)=>{
         const td=document.createElement("td");td.textContent=value;

@@ -16,7 +16,20 @@ public class ImportAnalysis {
     public record Transaction(int page, int line, String date, String time, String party,
             String businessNumber, String type, String reference, String originalReference,
             Long amount, Long supply, Long vat, Long deposit, Long withdrawal, Long balance,
-            String description, String currency, String warning, String sheet, String sourceCurrency) {
+            String description, String currency, String warning, String sheet, String sourceCurrency, ImportCardAmounts.Input cardAmountInput) {
+        public Transaction(int page,int line,String date,String time,String party,String businessNumber,String type,String reference,String originalReference,
+                Long amount,Long supply,Long vat,Long deposit,Long withdrawal,Long balance,String description,String currency,String warning,String sheet,String sourceCurrency){
+            this(page,line,date,time,party,businessNumber,type,reference,originalReference,amount,supply,vat,deposit,withdrawal,balance,description,currency,warning,sheet,sourceCurrency,null);
+        }
+        @com.fasterxml.jackson.annotation.JsonProperty(value="amountCompletion",access=com.fasterxml.jackson.annotation.JsonProperty.Access.READ_ONLY)
+        public ImportCardAmounts.Result amountCompletion(){return ImportCardAmounts.evaluate(this);}
+        @com.fasterxml.jackson.annotation.JsonProperty(value="effectiveSupply",access=com.fasterxml.jackson.annotation.JsonProperty.Access.READ_ONLY)
+        public Long effectiveSupply(){return amountCompletion().supply();}
+        @com.fasterxml.jackson.annotation.JsonProperty(value="effectiveVat",access=com.fasterxml.jackson.annotation.JsonProperty.Access.READ_ONLY)
+        public Long effectiveVat(){return amountCompletion().vat();}
+        Transaction withCardAmountInput(ImportCardAmounts.Input input){
+            return new Transaction(page,line,date,time,party,businessNumber,type,reference,originalReference,amount,supply,vat,deposit,withdrawal,balance,description,currency,warning,sheet,sourceCurrency,input);
+        }
         public Transaction(int page, int line, String date, String time, String party, String businessNumber,
                 String type, String reference, String originalReference, Long amount, Long supply, Long vat,
                 Long deposit, Long withdrawal, Long balance, String description, String currency, String warning, String sheet) {
@@ -37,7 +50,7 @@ public class ImportAnalysis {
 
         Transaction inSheet(String name) {
             return new Transaction(page, line, date, time, party, businessNumber, type, reference, originalReference,
-                    amount, supply, vat, deposit, withdrawal, balance, description, currency, warning, name, sourceCurrency);
+                    amount, supply, vat, deposit, withdrawal, balance, description, currency, warning, name, sourceCurrency, cardAmountInput);
         }
     }
     public record Issue(int page, String message, String sheet) {
@@ -253,7 +266,7 @@ public class ImportAnalysis {
                 var decision = ImportCardVat.evaluate(row, lookup, failure, value);
                 recalculated.add(new CardReview(row.page(), row.line(), row.sheet(), row.businessNumber().replace("-", ""),
                         tax == null ? "NOT_QUERIED" : tax.mode(), lookup, decision,
-                        "CANDIDATE".equals(decision.code()) ? row.vat() : null,
+                        "CANDIDATE".equals(decision.code()) ? row.effectiveVat() : null,
                         tax == null ? "" : tax.checkedAt(), failure));
             }
             reviews = recalculated;

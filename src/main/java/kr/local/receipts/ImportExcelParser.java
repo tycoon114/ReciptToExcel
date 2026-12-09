@@ -78,12 +78,13 @@ final class ImportExcelParser {
             } else {
                 row = ImportPdfParser.tableRow(kind, cells, sheetNumber, source.getRowNum() + 1, currency);
             }
+            if(kind==ImportFiles.Kind.CARD_PDF)row=row.withCardAmountInput(ImportCardAmounts.input(cells));
             row = row.inSheet(sheet.getSheetName());
             if (formula) {
                 String warning = (row.warning().isEmpty() ? "" : row.warning() + " / ") + "수식 셀의 저장된 결과 사용 · 원본 계산 결과 확인 필요";
                 row = new ImportAnalysis.Transaction(row.page(), row.line(), row.date(), row.time(), row.party(), row.businessNumber(),
                         row.type(), row.reference(), row.originalReference(), row.amount(), row.supply(), row.vat(), row.deposit(),
-                        row.withdrawal(), row.balance(), row.description(), row.currency(), warning, row.sheet());
+                        row.withdrawal(), row.balance(), row.description(), row.currency(), warning, row.sheet(), row.sourceCurrency(), row.cardAmountInput());
             }
             transactions.add(row);
             if (!row.warning().isEmpty()) issues.add(new ImportAnalysis.Issue(sheetNumber,
