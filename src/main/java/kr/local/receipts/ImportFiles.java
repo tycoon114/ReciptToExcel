@@ -9,7 +9,6 @@ import java.security.*;
 import java.util.*;
 import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.text.PDFTextStripper;
-import org.apache.poi.ss.usermodel.WorkbookFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
@@ -72,13 +71,13 @@ public class ImportFiles {
         String mediaType;
         if (excel) {
             if (kind == Kind.RECEIPT_PHOTO) throw ReceiptService.bad("영수증에는 JPG·PNG 또는 PDF를 올려 주세요.");
-            try (var book = WorkbookFactory.create(new java.io.ByteArrayInputStream(bytes))) {
+            try (var book = ImportSpreadsheet.open(bytes)) {
                 if (book.getNumberOfSheets() == 0 || book.getNumberOfSheets() > 100)
                     throw ReceiptService.bad("엑셀은 1~100개 시트까지 등록할 수 있습니다.");
                 for (var sheet : book) if (sheet.getLastRowNum() >= 100000)
                     throw ReceiptService.bad("엑셀은 시트당 100,000행까지 등록할 수 있습니다.");
             } catch (org.springframework.web.server.ResponseStatusException e) { throw e; }
-            catch (Exception e) { throw ReceiptService.bad("엑셀을 읽지 못했습니다. 암호를 해제한 XLSX 또는 XLS 파일인지 확인해 주세요."); }
+            catch (Exception e) { throw ReceiptService.bad("엑셀을 읽지 못했습니다. 암호 없는 XLSX·XLS 또는 HTML 표 형식의 XLS 원본인지 확인해 주세요."); }
             mediaType = name.toLowerCase(Locale.ROOT).endsWith(".xlsx")
                     ? "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" : "application/vnd.ms-excel";
         } else if (kind == Kind.CARD_PDF || kind == Kind.ACCOUNT_PDF || pdf) {

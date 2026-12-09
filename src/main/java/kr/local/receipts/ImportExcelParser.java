@@ -4,12 +4,12 @@ import java.nio.file.*;
 import java.util.*;
 import org.apache.poi.ss.usermodel.*;
 
-/** XLS/XLSX의 표시값과 열 제목을 읽으며 수식은 파일에 저장된 계산 결과만 사용합니다. */
+/** Office XLS/XLSX와 HTML 표 XLS를 공통 열 규칙으로 읽습니다. 수식은 저장된 결과만 사용합니다. */
 final class ImportExcelParser {
     static ImportPdfParser.Parsed parse(ImportFiles.Kind kind, Path original, String direction) throws Exception {
         var transactions = new ArrayList<ImportAnalysis.Transaction>();
         var issues = new ArrayList<ImportAnalysis.Issue>();
-        try (var input = Files.newInputStream(original); var book = WorkbookFactory.create(input)) {
+        try (var book = ImportSpreadsheet.open(Files.readAllBytes(original))) {
             var formatter = new DataFormatter(Locale.KOREA);
             formatter.setUseCachedValuesForFormulaCells(true);
             for (int index = 0; index < book.getNumberOfSheets(); index++) {
