@@ -233,7 +233,7 @@
 <dialog id="ocr-settings" aria-labelledby="ocr-settings-title"><form id="ocr-settings-form">
 <div class="dialog-heading"><h2 id="ocr-settings-title">OCR 설정</h2><button type="button" class="icon-button" id="close-ocr-settings" aria-label="닫기">×</button></div>
 <p>영수증 사진·스캔 PDF를 읽을 OCR을 선택하세요. 저장하면 다음 분석부터 적용됩니다.</p>
-<label for="ocr-engine">문자 인식 방식</label><select id="ocr-engine"><option value="WINDOWS">Windows OCR</option><option value="PADDLE">PaddleOCR · 실험</option></select>
+<label for="ocr-engine">문자 인식 방식</label><select id="ocr-engine"><option value="WINDOWS">Windows OCR</option><option value="PADDLE">PaddleOCR</option></select>
 <div id="ocr-paddle-fields" hidden>
 <label for="ocr-detector">글자 영역 검출 모델</label><select id="ocr-detector"><option value="PP-OCRv5_mobile_det">경량 모델 · PP-OCRv5_mobile_det</option><option value="PP-OCRv5_server_det">서버 모델 · PP-OCRv5_server_det</option></select>
 <p class="form-note">한국어 인식 모델은 korean_PP-OCRv5_mobile_rec입니다. 서버 모델은 분석에 시간이 더 걸릴 수 있습니다. 이 기능은 설치·모델 다운로드를 수행하지 않습니다.</p>
@@ -241,7 +241,7 @@
 <label for="ocr-python">Paddle 전용 python.exe</label><input id="ocr-python" type="text" spellcheck="false" autocomplete="off">
 <label for="ocr-cache">모델 캐시 폴더</label><input id="ocr-cache" type="text" spellcheck="false" autocomplete="off">
 <p class="form-note">official_models 폴더가 들어 있는 상위 폴더입니다. 모델 경로에는 한글을 사용하지 마세요.</p></details></div>
-<p class="form-note">기존 분석 결과와 연결은 유지됩니다. 변경한 OCR로 다시 읽으려면 해당 영수증의 ‘다시 읽기’를 누르세요. Paddle 실패 시 Windows로 자동 전환하지 않습니다.</p>
+<p class="form-note">기존 분석 결과와 연결은 유지됩니다. 변경한 OCR로 다시 읽으려면 해당 영수증의 ‘이 파일 다시 읽기’를 누르세요. Paddle 실패 시 Windows로 자동 전환하지 않습니다.</p>
 <p id="ocr-settings-message" role="status" aria-live="polite"></p>
 <div class="ocr-actions"><button type="button" class="button" id="ocr-test">Paddle 실행 확인</button><button type="submit" class="button primary">저장</button></div>
 </form></dialog>

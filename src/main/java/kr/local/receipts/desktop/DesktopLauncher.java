@@ -126,6 +126,7 @@ public final class DesktopLauncher {
                 "--server.address=127.0.0.1", "--server.port=" + port,
                 "--spring.datasource.url=jdbc:h2:file:" + home.resolve("data/ledger").toString().replace('\\', '/') + ";DB_CLOSE_ON_EXIT=FALSE",
                 "--app.data-dir=" + home.resolve("data"),
+                "--app.ocr-bundle=" + appDirectory.getParent().resolve("ocr"),
                 "--spring.config.import=optional:" + home.resolve("application-local.properties").toUri(),
                 "--spring.lifecycle.timeout-per-shutdown-phase=15s", "--app.desktop-enabled=true", "--app.desktop-token=" + token));
         ProcessBuilder builder = new ProcessBuilder(command).directory(home.toFile()).redirectErrorStream(true)

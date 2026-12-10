@@ -1,4 +1,4 @@
-param([switch]$SkipTests, [string]$JdkHome)
+﻿param([switch]$SkipTests, [string]$JdkHome, [string]$PaddleBundle, [string]$ManualDirectory)
 
 # 실행 파일·서버·전용 Java를 묶는 개발자용 배포 명령입니다. 결과물은 Java가 없는 PC에서도 실행됩니다.
 $ErrorActionPreference = 'Stop'
@@ -51,6 +51,20 @@ try {
         if (Test-Path -LiteralPath $noticePath) { Copy-Item -LiteralPath $noticePath -Destination (Join-Path $packageRoot ("RUNTIME-"+$noticeName)) }
     }
     Copy-Item -LiteralPath 'release\RUNTIME-NOTICE.md' -Destination $packageRoot
+    if ($PaddleBundle) {
+        $bundleSource = (Resolve-Path -LiteralPath $PaddleBundle).Path
+        foreach ($part in @('python\python.exe','prepare-model-cache.py','models\official_models\PP-OCRv5_mobile_det\inference.json','models\official_models\korean_PP-OCRv5_mobile_rec\inference.json')) {
+            if (-not (Test-Path -LiteralPath (Join-Path $bundleSource $part))) { throw "Missing Paddle bundle file: $part" }
+        }
+        Copy-Item -LiteralPath $bundleSource -Destination (Join-Path $packageRoot 'ocr') -Recurse
+        Copy-Item -LiteralPath 'release\PADDLE-NOTICE.md' -Destination $packageRoot
+    }
+    if (-not $ManualDirectory) { $ManualDirectory = Join-Path $PSScriptRoot 'release' }
+    foreach ($manualName in @("ReceiptToExcel-$appVersion-사용방법.pdf", "ReceiptToExcel-$appVersion-Windows-OCR-안내.pdf")) {
+        $manual = Join-Path $ManualDirectory $manualName
+        if (Test-Path -LiteralPath $manual) { Copy-Item -LiteralPath $manual -Destination (Join-Path $packageRoot 'docs') }
+        elseif ($PaddleBundle) { throw "Missing release manual: $manual. Supply -ManualDirectory." }
+    }
     $zipPath = Join-Path $PSScriptRoot "target\$packageName.zip"
     Compress-Archive -LiteralPath $packageRoot -DestinationPath $zipPath -Force
     $digest = (Get-FileHash -LiteralPath $zipPath -Algorithm SHA256).Hash.ToLowerInvariant()

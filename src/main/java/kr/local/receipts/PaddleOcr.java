@@ -92,8 +92,9 @@ public class PaddleOcr {
         try(var resource=getClass().getResourceAsStream("/scripts/paddle-ocr-worker.py")){
             if(resource==null)throw new IOException("Missing Paddle worker");Files.copy(resource,script,StandardCopyOption.REPLACE_EXISTING);
         }
-        process=new ProcessBuilder(s.python(),"-X","utf8","-u",script.toString(),"--cache",s.cache(),"--detector",s.detector())
-                .redirectError(log.toFile()).start();
+        ProcessBuilder builder=new ProcessBuilder(s.python(),"-I","-X","utf8","-u",script.toString(),"--cache",s.cache(),"--detector",s.detector());
+        for(String key:List.of("PYTHONHOME","PYTHONPATH","VIRTUAL_ENV","CONDA_PREFIX"))builder.environment().remove(key);
+        process=builder.redirectError(log.toFile()).start();
         requests=new BufferedWriter(new OutputStreamWriter(process.getOutputStream(),StandardCharsets.UTF_8));
         var queue=new LinkedBlockingQueue<String>();replies=queue;Process worker=process;
         Thread reader=new Thread(()->{
