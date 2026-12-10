@@ -13,7 +13,7 @@ import java.util.concurrent.TimeUnit;
  * 전체 사진과 필요한 숫자 영역을 읽고, 인식이 부족하면 전처리 사본의 결과를 추가로 수집합니다.
  */
 @Component
-public class WindowsOcr {
+public class WindowsOcr implements ReceiptOcr {
     private final ObjectMapper json;
 
     /** 단어의 원문과 사각형입니다. 다른 행의 카드번호·금액을 승인번호로 가져오지 않도록 사용합니다. */

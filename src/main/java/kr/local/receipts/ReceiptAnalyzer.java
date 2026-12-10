@@ -15,7 +15,7 @@ import java.util.regex.*;
 
 /**
  * 사진 분석 방식의 선택과 최종 제안 구성을 담당합니다.
- * 기본 모드는 Windows OCR와 규칙이며, 선택한 로컬 Ollama 분석에 실패하면 기본 모드로 전환합니다.
+ * 기본 모드는 선택한 OCR와 규칙이며, 선택한 로컬 Ollama 분석에 실패하면 기본 모드로 전환합니다.
  * 여기서 만든 결과는 자동 확정값이 아니라 사용자가 원본과 대조할 검토 제안입니다.
  */
 @Service
@@ -24,7 +24,7 @@ public class ReceiptAnalyzer {
     public static final List<String> CATEGORIES =
             List.of("복리후생비", "여비교통비", "소모품비", "도서인쇄비", "회의비", "접대비", "통신비", "기타경비", "미분류");
     public static final List<String> PAYMENTS = List.of("법인카드", "개인카드", "카드", "현금", "계좌이체", "미확인");
-    private final WindowsOcr ocr;
+    private final ReceiptOcr ocr;
     private final ObjectMapper json;
     private final boolean enabled;
     private final String url, model;
@@ -80,9 +80,8 @@ public class ReceiptAnalyzer {
     }
 
     /** 실제 앱에서 사용할 생성자입니다. 설정 값과 선택적 기능에 필요한 객체를 스프링이 연결합니다. */
-    @org.springframework.beans.factory.annotation.Autowired
     public ReceiptAnalyzer(
-            WindowsOcr ocr,
+            ReceiptOcr ocr,
             ObjectMapper json,
             @Value("${app.ollama-enabled}") boolean enabled,
             @Value("${app.ollama-url}") String url,
@@ -101,6 +100,14 @@ public class ReceiptAnalyzer {
             throw new IllegalArgumentException("Ollama 주소는 로컬 HTTP 주소여야 합니다.");
     }
 
+    @org.springframework.beans.factory.annotation.Autowired
+    public ReceiptAnalyzer(SelectedReceiptOcr ocr, ObjectMapper json,
+            @Value("${app.ollama-enabled}") boolean enabled,
+            @Value("${app.ollama-url}") String url,
+            @Value("${app.ollama-model}") String model, MerchantDirectory merchants) {
+        this((ReceiptOcr)ocr,json,enabled,url,model,merchants);
+    }
+
     /** 실제 모델 설치 여부가 아니라 설정에서 로컬 AI 사용을 선택했는지 반환합니다. */
     public boolean enabled() {
         return enabled;
@@ -116,9 +123,14 @@ public class ReceiptAnalyzer {
         return analyze(image,hint,EvidenceKind.AUTO);
     }
 
-    /** New import receipt evidence always uses the existing Windows OCR pipeline. */
+    /** Compatibility entry point: uses the configured OCR without the optional Ollama path. */
     public Analysis analyzeWithWindows(Path image,String hint) {
         return fromOcr(ocr.read(image),hint,EvidenceKind.RECEIPT);
+    }
+
+    /** Receipt evidence uses the selected engine and existing receipt matching rules. */
+    public Analysis analyzeReceipt(Path image,String hint) {
+        return analyzeWithWindows(image,hint);
     }
 
     /** 등록 종류를 유지합니다. 영수증 탭에서는 세금계산서 자동 판별을 실행하지 않습니다. */

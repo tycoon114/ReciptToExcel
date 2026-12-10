@@ -86,6 +86,27 @@ class ImportReceiptLinksTest {
             assertTrue(book.getAllPictures().isEmpty());assertEquals(0,book.getSheet("통합내역").getLastRowNum());
         }
     }
+    @Test void ocrFailurePreservesPreviouslyReadPagesAndDecisions()throws Exception{
+        var files=new ImportFiles(json,data.toString());var analysis=new ImportAnalysis(files,json,data.toString());
+        byte[] pdf;
+        try(var doc=new org.apache.pdfbox.pdmodel.PDDocument();var out=new ByteArrayOutputStream()){
+            doc.addPage(new org.apache.pdfbox.pdmodel.PDPage());doc.save(out);pdf=out.toByteArray();
+        }
+        var uploaded=files.upload(ImportFiles.Kind.RECEIPT_PHOTO,new MockMultipartFile("file","receipt.pdf","application/pdf",pdf));
+        boolean[] fail={false};
+        var reader=new ReceiptAnalyzer(null,json,false,"http://localhost:11434","test"){
+            @Override public Analysis analyzeWithWindows(Path path,String hint){
+                if(fail[0])throw ReceiptService.bad("Paddle worker failed");
+                return fromText("합계 61,000\n2026-10-16",hint,EvidenceKind.RECEIPT);
+            }
+        };
+        var links=new ImportReceiptLinks(files,analysis,reader,json,data.toString());
+        var first=links.analyze(uploaded.id());
+        var saved=links.decide(new ImportReceiptLinks.Request(first.receipts().get(0).receipt().key(),"","NONE",first.version()));
+        fail[0]=true;
+        assertThrows(ResponseStatusException.class,()->links.analyze(uploaded.id()));
+        var remaining=links.list();assertEquals(saved.receipts(),remaining.receipts());assertEquals(saved.version(),remaining.version());
+    }
     @Test void receiptPdfIsAcceptedPageByPageAndManualDecisionsSurviveRestart()throws Exception{
         var files=new ImportFiles(json,data.toString());var analysis=new ImportAnalysis(files,json,data.toString());
         byte[] pdf;

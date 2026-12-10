@@ -164,13 +164,16 @@ public class ImportReceiptLinks {
                 Page result;
                 try{
                     render(file,page,pdf);
-                    var a=analyzer.analyzeWithWindows(imagePath(id,page),"");
+                    var a=analyzer.analyzeReceipt(imagePath(id,page),"");
                     // An approval-labelled date takes priority over a sale/print date, when unambiguous.
                     var approved=approvalDate(a.text());
                     boolean uncertain=a.amount()==null||a.date()==null||a.text().isBlank()
                             ||a.message().contains("총액 후보가 달라")||approved.size()>1;
                     result=new Page(id+"/"+page,id,page,file.name(),approved.size()==1?approved.iterator().next():text(a.date()),
                             text(a.receiptTime()),text(a.vendor()),a.amount(),text(a.approvalNumber()),text(a.text()),a.message(),Instant.now().toString(),uncertain);
+                }catch(ResponseStatusException error){
+                    // A model/process failure must not replace previously saved OCR and links with empty data.
+                    throw error;
                 }catch(Exception error){
                     result=new Page(id+"/"+page,id,page,file.name(),"","","",null,"","","이 페이지를 읽지 못했습니다. 다시 읽거나 원본을 보고 카드 거래를 직접 선택해 주세요.",Instant.now().toString(),true);
                 }
