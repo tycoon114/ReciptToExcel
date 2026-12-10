@@ -41,6 +41,7 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Windows executable creation failed.' }
     $packageRoot = Join-Path $imageRoot 'ReceiptToExcel'
     Copy-Item -LiteralPath 'docs\RELEASE.md' -Destination (Join-Path $packageRoot 'README.md')
+    Copy-Item -LiteralPath 'release\ReceiptToExcel.cmd' -Destination $packageRoot
     New-Item -ItemType Directory -Path (Join-Path $packageRoot 'docs') | Out-Null
     Copy-Item -LiteralPath 'docs\BOOKKEEPING.md','docs\APPROVAL_NUMBER.md','docs\PDF.md','docs\DUPLICATES.md','docs\RECEIPT_FIELDS.md','docs\NTS_API.md','docs\VAT_REVIEW.md','docs\TAX_INVOICES.md','docs\RELEASE_NOTES.md' -Destination (Join-Path $packageRoot 'docs')
     # Java 배포판의 고지·버전과 jlink의 runtime/legal을 함께 전달합니다.
