@@ -50,7 +50,7 @@ function updateExpenseScope(){
   $("export-link").href=expenseUndatedView?"#":"/api/export.xlsx?"+params;
   $("export-link").setAttribute("aria-disabled",String(expenseUndatedView));
   $("export-link").tabIndex=expenseUndatedView?-1:0;
-  $("export-link").title=expenseUndatedView?"월별 조회로 돌아가서 선택 월 엑셀을 받으세요.":`${year}년 ${number}월 · 현재 조건의 확정 건`;
+  $("export-link").title=expenseUndatedView?"월별 조회로 돌아가서 선택 월 엑셀을 받으세요.":`${year}년 ${number}월 · 현재 조건의 확정 건${$("filter-status").value==="UNPOSTED"?" · 미기장 필터는 적용하지 않음":""}`;
   $("export-all-link").title="조회 조건과 관계없이 모든 기간·증빙의 확정 건";
 }
 function moveExpenseMonth(offset){
@@ -68,10 +68,15 @@ async function load() {
   const revision = ++loadRevision;
   updateExpenseScope();
   const params=filters(),countParams=new URLSearchParams({documentType:$("filter-documentType").value});
+  const unpostedOnly=params.get("status")==="UNPOSTED";
+  if(unpostedOnly)params.delete("status");
   const [result,bookEntries,undated] = await Promise.all([api("/api/expenses?"+params),api("/api/bookkeeping/entries"),api("/api/expenses/undated-count?"+countParams)]);
   if (revision !== loadRevision) return;
   BookkeepingUI.setEntries(bookEntries);
-  rows = result; render();BookkeepingUI.renderJournal();
+  const postedIds=new Set(bookEntries.filter(entry=>entry.status==="POSTED").map(entry=>entry.expenseId));
+  const unposted=result.filter(expense=>!postedIds.has(expense.id));
+  $("unposted-summary").textContent=`${unpostedOnly?"미기장만 보기":"현재 조회 조건의 미기장"} · ${unposted.length}건 · 입력 금액 합계 ${money(unposted.reduce((sum,expense)=>sum+(expense.amount??0),0))}원${unposted.some(expense=>expense.amount==null)?` · 금액 미확인 ${unposted.filter(expense=>expense.amount==null).length}건`:""} · 검토 대기·중복 의심·중복 제외·기장 취소 후 미기장 포함 · 장부 집계 금액과 다를 수 있습니다.${unpostedOnly?" · 이 필터는 화면 조회에만 적용되며 엑셀은 기존 확정 건 범위로 다운로드합니다.":""}`;
+  rows = unpostedOnly?unposted:result; render();BookkeepingUI.renderJournal();
   $("expense-undated").textContent=`날짜 미확인 ${undated.count}건`;
 }
 // OCR와 입력 문구는 HTML로 해석하지 않고 textContent로 표시합니다.
