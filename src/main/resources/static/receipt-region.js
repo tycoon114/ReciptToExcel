@@ -103,12 +103,47 @@ window.ReceiptRegionUI=(()=>{
     if(next.length>4000){message("구입 품명은 4,000자 이내로 입력해 주세요. 인식 결과를 줄여 주세요.",true);return;}
     setDraft(target,"구입 품명",next);
   }
+  function completeMissingAmount(changedId){
+    if(!["edit-amount","edit-supplyAmount","edit-vatAmount"].includes(changedId))return "";
+    const read=id=>{
+      const input=el(id),value=input.value.trim();
+      if(value==="")return null;
+      if(!/^[0-9]+$/.test(value)||!input.checkValidity())throw new Error("다른 금액의 입력 형식도 확인해 주세요. 차액 보완은 하지 않았습니다.");
+      const number=Number(value);
+      if(!Number.isSafeInteger(number)||number<0||number>999999999999)throw new Error("다른 금액이 유효하지 않아 차액 보완하지 않았습니다.");
+      return number;
+    };
+    let total,supply,vat;
+    try{total=read("edit-amount");supply=read("edit-supplyAmount");vat=read("edit-vatAmount");}
+    catch(error){return error.message;}
+    if(total===null)return "총금액이 없어 나머지 금액은 계산하지 않았습니다.";
+    if(supply!==null&&vat!==null)return supply+vat===total?"":"공급가액 + 부가세가 총금액과 다릅니다. 기존 값은 덮어쓰지 않았으니 원본과 대조해 수정해 주세요.";
+    if(supply===null&&vat===null)return "공급가액·부가세가 모두 비어 있어 세율로 추정하지 않았습니다.";
+    const originalText=(el("ocr-text").textContent+"\n"+el("region-result").value).replace(/\s/g,"");
+    if(/면세|비과세|봉사료/.test(originalText))return "면세·비과세·봉사료 문구가 있어 차액 보완을 보류했습니다. 원본 금액 구성을 확인해 주세요.";
+    const missing=supply===null?"supplyAmount":"vatAmount",known=supply===null?vat:supply;
+    if(known>total)return "공급가액 또는 부가세가 총금액보다 커서 차액 보완하지 않았습니다.";
+    const target=el("edit-"+missing);if(target.disabled)return "잠긴 금액은 차액 보완하지 않았습니다.";
+    const value=total-known,format=n=>new Intl.NumberFormat("ko-KR").format(n);
+    const label=fieldLabels[missing],knownLabel=missing==="supplyAmount"?"부가세":"공급가액";
+    const trace=`[영역 OCR 차액 보완 기록] ${label} ${format(value)}원 = 총금액 ${format(total)}원 - ${knownLabel} ${format(known)}원 (계산값 · 원본 확인 필요)`;
+    const note=el("edit-note"),oldNote=note.value.trim(),nextNote=oldNote.split("\n").includes(trace)?oldNote:oldNote+(oldNote?"\n":"")+trace;
+    if(note.disabled||nextNote.length>1000)return "계산 근거를 남길 비고 공간이 없어 차액 보완하지 않았습니다. 비고를 정리하거나 직접 입력해 주세요.";
+    target.value=String(value);
+    if(!target.checkValidity()){target.value="";return "계산 결과가 입력 범위와 맞지 않아 차액 보완하지 않았습니다.";}
+    note.value=nextNote;
+    for(const input of [target,note]){
+      input.dispatchEvent(new Event("input",{bubbles:true}));input.dispatchEvent(new Event("change",{bubbles:true}));
+    }
+    return `${label} ${format(value)}원을 총금액과의 차액으로 채웠습니다. 계산 근거는 비고에 남겼습니다.`;
+  }
   function setDraft(target,label,value){
     if(target.maxLength>0&&value.length>target.maxLength){message(`${label}은 ${target.maxLength}자 이내로 수정해 주세요.`,true);return;}
     const previous=target.value;target.value=value;
     if(!target.checkValidity()){target.value=previous;message(`${label} 입력 형식에 맞게 인식 결과를 수정해 주세요.`,true);return;}
+    const completion=completeMissingAmount(target.id);
     target.dispatchEvent(new Event("input",{bubbles:true}));target.dispatchEvent(new Event("change",{bubbles:true}));
-    dialog().close();target.focus();el("edit-feedback").textContent=`${label} 입력칸에 반영했습니다. 아직 저장하지 않았습니다. 기존 저장 버튼을 눌러 주세요.`;
+    dialog().close();target.focus();el("edit-feedback").textContent=`${label} 입력칸에 반영했습니다. ${completion} 아직 저장하지 않았습니다. 기존 저장 버튼을 눌러 주세요.`;
   }
   function cleanField(field,raw){
     let text=raw.normalize("NFKC").replace(/\s+/g," ").trim();
