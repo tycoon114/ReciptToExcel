@@ -45,7 +45,7 @@ class ReceiptMetadataWorkflowTest {
             assertEquals("123-45-67891", ledger.getRow(4).getCell(ExcelExporter.column("사업자등록번호")).getStringCellValue());
             assertEquals("13:04:09", ledger.getRow(4).getCell(ExcelExporter.column("거래시간")).getStringCellValue());
             assertEquals("@", ledger.getRow(4).getCell(ExcelExporter.column("사업자등록번호")).getCellStyle().getDataFormatString());
-            assertEquals("거래처주소", ledger.getRow(3).getCell(ledger.getRow(3).getLastCellNum() - 1).getStringCellValue());
+            assertEquals("거래처주소", ledger.getRow(3).getCell(ExcelExporter.column("거래처주소")).getStringCellValue());
             assertEquals(address, ledger.getRow(4).getCell(ExcelExporter.HEADERS.size()-1).getStringCellValue());
         }
         assertThrows(org.springframework.web.server.ResponseStatusException.class,

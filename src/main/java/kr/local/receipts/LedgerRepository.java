@@ -48,7 +48,8 @@ public class LedgerRepository {
                             r.getObject("pdf_page_count", Integer.class), r.getString("duplicate_state"),
                             r.getString("business_number"), r.getString("receipt_time"), r.getString("vendor_address"),
                             NtsBusinessLookup.restored(r.getString("business_lookup_json")),
-                            TaxInvoice.restored(r.getString("tax_invoice_json")));
+                            TaxInvoice.restored(r.getString("tax_invoice_json")),
+                            new ReceiptProducts(r.getString("product_names_ocr"),r.getString("product_names_manual")));
 
     public LedgerRepository(JdbcTemplate db) {
         this.db = db;
@@ -84,8 +85,8 @@ public class LedgerRepository {
             String pdfHash, Integer pdfPage, Integer pdfPageCount) {
         db.update(
                 "INSERT INTO"
-                    + " expenses(receipt_date,vendor,category,description,amount,supply_amount,vat_amount,payment_method,note,analysis_source,analysis_message,ocr_text,image_path,image_hash,original_name,created_at,approval_number,pdf_hash,pdf_page,pdf_page_count,business_number,receipt_time,vendor_address,tax_invoice_json)"
-                    + " VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                    + " expenses(receipt_date,vendor,category,description,amount,supply_amount,vat_amount,payment_method,note,analysis_source,analysis_message,ocr_text,image_path,image_hash,original_name,created_at,approval_number,pdf_hash,pdf_page,pdf_page_count,business_number,receipt_time,vendor_address,tax_invoice_json,product_names_ocr)"
+                    + " VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                 a.date(),
                 a.vendor(),
                 a.category(),
@@ -102,7 +103,8 @@ public class LedgerRepository {
                 hash,
                 name,
                 Instant.now().toString(),
-                a.approvalNumber(), pdfHash, pdfPage, pdfPageCount, a.businessNumber(), a.receiptTime(), a.vendorAddress(),TaxInvoice.stored(a.taxInvoice()));
+                a.approvalNumber(), pdfHash, pdfPage, pdfPageCount, a.businessNumber(), a.receiptTime(), a.vendorAddress(),TaxInvoice.stored(a.taxInvoice()),
+                a.taxInvoice()==null?ReceiptProductParser.extract(a.text()):"");
         if (hash != null) return byHash(hash).orElseThrow();
         // 수동 입력은 고유한 임시 이름으로 조회하여 다른 요청의 마지막 삽입 ID와 섞이지 않게 합니다.
         return db.query("SELECT * FROM expenses WHERE original_name=?", MAPPER, name).get(0);
@@ -112,11 +114,17 @@ public class LedgerRepository {
     @Transactional
     public Expense update(long id, ExpenseInput x) {
         requireEditable(id, false);
+        Expense before=get(id);
+        String productNames=before.taxInvoice()==null&&x.taxInvoice()==null?ReceiptProducts.clean(x.productNames()):null;
+        String manualProductNames=before.products().manual();
+        if(productNames!=null&&(Boolean.TRUE.equals(x.productNamesEdited())||!productNames.equals(before.products().effective())))
+            manualProductNames=productNames;
         int count =
                 db.update(
                         "UPDATE expenses SET"
                             + " business_lookup_json=CASE WHEN REPLACE(business_number,'-','')=? THEN business_lookup_json ELSE NULL END,"
-                            + " receipt_date=?,vendor=?,category=?,description=?,amount=?,supply_amount=?,vat_amount=?,payment_method=?,owner_name=?,department=?,note=?,status=?,approval_number=?,business_number=?,receipt_time=?,vendor_address=?,tax_invoice_json=COALESCE(?,tax_invoice_json),version=version+1"
+                            + " receipt_date=?,vendor=?,category=?,description=?,amount=?,supply_amount=?,vat_amount=?,payment_method=?,owner_name=?,department=?,note=?,status=?,approval_number=?,business_number=?,receipt_time=?,vendor_address=?,tax_invoice_json=COALESCE(?,tax_invoice_json),"
+                            + " product_names_manual=?,version=version+1"
                             + " WHERE id=? AND version=?",
                         Objects.toString(x.businessNumber(), "").replace("-", ""),
                         x.receiptDate() == null || x.receiptDate().isBlank()
@@ -138,6 +146,7 @@ public class LedgerRepository {
                         Objects.toString(x.receiptTime(), ""),
                         Objects.toString(x.vendorAddress(), "").trim(),
                         TaxInvoice.stored(x.taxInvoice()),
+                        manualProductNames,
                         id,
                         x.version());
         // 행이 사라진 경우는 404, 존재하지만 버전이 달라진 경우는 409로 구분합니다.
@@ -183,7 +192,7 @@ public class LedgerRepository {
                             + " receipt_date=?,vendor=?,category=?,description=CASE"
                             + " WHEN TRIM(description)='' OR (? AND description='도서 구입') THEN ? ELSE description END,note=CASE"
                             + " WHEN TRIM(note)='' OR (? AND note='도서 구입') THEN ? ELSE note"
-                            + " END,amount=?,supply_amount=?,vat_amount=?,payment_method=?,approval_number=?,business_number=?,receipt_time=?,vendor_address=?,tax_invoice_json=?,analysis_source=?,analysis_message=?,ocr_text=?,status='REVIEW',version=version+1"
+                            + " END,amount=?,supply_amount=?,vat_amount=?,payment_method=?,approval_number=?,business_number=?,receipt_time=?,vendor_address=?,tax_invoice_json=?,analysis_source=?,analysis_message=?,ocr_text=?,product_names_ocr=?,status='REVIEW',version=version+1"
                             + " WHERE id=? AND version=?",
                         a.businessNumber().replace("-", ""),
                         a.date(),
@@ -202,6 +211,7 @@ public class LedgerRepository {
                         a.source(),
                         a.message(),
                         a.text(),
+                        a.taxInvoice()==null?ReceiptProductParser.extract(a.text()):"",
                         id,
                         version);
         if (count == 0)

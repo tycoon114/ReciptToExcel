@@ -31,7 +31,16 @@ public record ExpenseInput(
         @Size(max = 12) @Pattern(regexp = "(?:[0-9]{10}|[0-9]{3}-[0-9]{2}-[0-9]{5})?") String businessNumber,
         @Size(max = 8) @Pattern(regexp = "(?:[0-9]{2}:[0-9]{2}(?::[0-9]{2})?)?") String receiptTime,
         @Size(max = 300) String vendorAddress,
-        @jakarta.validation.Valid TaxInvoice taxInvoice) {
+        @jakarta.validation.Valid TaxInvoice taxInvoice,
+        @Size(max=4000) String productNames,
+        Boolean productNamesEdited) {
+    /** 기존 저장 요청은 품명 수정값을 건드리지 않습니다. */
+    public ExpenseInput(String receiptDate,String vendor,String category,String description,Long amount,Long supplyAmount,
+            Long vatAmount,String paymentMethod,String ownerName,String department,String note,String status,int version,
+            String approvalNumber,String businessNumber,String receiptTime,String vendorAddress,TaxInvoice taxInvoice) {
+        this(receiptDate,vendor,category,description,amount,supplyAmount,vatAmount,paymentMethod,ownerName,department,note,
+                status,version,approvalNumber,businessNumber,receiptTime,vendorAddress,taxInvoice,null,null);
+    }
     /** 기존 클라이언트의 선택 항목 없는 요청도 계속 허용합니다. */
     public ExpenseInput(String receiptDate,String vendor,String category,String description,Long amount,Long supplyAmount,
             Long vatAmount,String paymentMethod,String ownerName,String department,String note,String status,int version,

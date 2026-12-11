@@ -33,6 +33,13 @@ final class ExpenseWorkbookLayout {
                 for(Cell c:row)if(c.getCellType()==CellType.STRING&&"합계".equals(c.getStringCellValue())){total=true;break;}
                 final boolean isTotal=total;
                 if(!guide)row.setHeightInPoints(row.getRowNum()==3?32:sheet==ledger&&template?30:36);
+                if(sheet==ledger&&row.getRowNum()>3&&!template){
+                    Cell names=row.getCell(ExcelExporter.PRODUCT_NAMES_COLUMN);
+                    if(names!=null&&names.getCellType()==CellType.STRING){
+                        int lines=(int)names.getStringCellValue().lines().count();
+                        row.setHeightInPoints(Math.min(120,Math.max(36,lines*15+8)));
+                    }
+                }
                 for(int c=0;c<columns;c++) {
                     Cell cell=row.getCell(c,Row.MissingCellPolicy.CREATE_NULL_AS_BLANK);
                     String key=cell.getCellStyle().getIndex()+":"+isTotal;
@@ -60,7 +67,7 @@ final class ExpenseWorkbookLayout {
             sheet.getPrintSetup().setFitWidth((short)1);sheet.getPrintSetup().setFitHeight((short)0);sheet.setFitToPage(true);
             sheet.setRepeatingRows(new CellRangeAddress(3,3,-1,-1));sheet.getFooter().setRight("&P / &N");
             int first=sheet==ledger&&!template?ExcelExporter.column("지출일자"):0;
-            int last=sheet==summary?2:template?ExcelExporter.HEADERS.size()-1:ExcelExporter.column("비고");
+            int last=sheet==summary?2:ExcelExporter.PRODUCT_NAMES_COLUMN;
             book.setPrintArea(book.getSheetIndex(sheet),first,last,0,sheet.getLastRowNum());
         }
         book.setSheetHidden(book.getSheetIndex("부가세검토안내"),true);

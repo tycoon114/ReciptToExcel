@@ -11,9 +11,12 @@ import java.util.*;
 /** 경비 분개와 취소 이력을 보존하며, 기본 보기에는 주요 기장 항목만 표시합니다. */
 @Service
 public class BookkeepingExporter {
-    private static final List<String> JOURNAL_HEADERS=List.of("전표번호","기장일","거래일","거래처","적요","계정과목","차변(원)","대변(원)","기장자",
+    private static final int MAIN_COLUMNS=10;
+    private static final int PRODUCTS_COLUMN=9;
+    private static final int REVIEW_COLUMN=10;
+    private static final List<String> JOURNAL_HEADERS=List.of("전표번호","기장일","거래일","거래처","적요","계정과목","차변(원)","대변(원)","기장자","구입 품명",
             "부가세 공제 검토","공제 검토 사유","승인번호","사업자등록번호","거래시간","거래처과세유형","사업자상태","사업자조회일시(UTC)","거래처주소");
-    private static final List<String> CANCEL_HEADERS=List.of("전표번호","기장일","거래처","적요","원전표 금액(원)","기장자","취소자","취소시각(UTC)","취소사유",
+    private static final List<String> CANCEL_HEADERS=List.of("전표번호","기장일","거래처","적요","원전표 금액(원)","기장자","취소자","취소시각(UTC)","취소사유","구입 품명",
             "부가세 공제 검토","공제 검토 사유","승인번호","사업자등록번호","거래시간","거래처과세유형","사업자상태","사업자조회일시(UTC)","거래처주소");
 
     /** 집계는 기장 완료 전표만 사용하며, 취소 원본은 별도 시트에 보존합니다. */
@@ -26,7 +29,7 @@ public class BookkeepingExporter {
             CellStyle money = book.createCellStyle(); money.setDataFormat(book.createDataFormat().getFormat("#,##0"));
             CellStyle date = book.createCellStyle(); date.setDataFormat(book.createDataFormat().getFormat("yyyy-mm-dd"));date.setAlignment(HorizontalAlignment.CENTER);
             var reviewStyles=VatReviewWorkbook.styles(book);
-            var journal = sheet(book, "분개장", "기장 완료 전표만 포함 · 취소 전표 제외 · 원 단위 · 오른쪽 +로 상세 열 펼치기",JOURNAL_HEADERS,header);
+            var journal = sheet(book, "분개장", "기장 완료 전표만 포함 · 취소 전표 제외 · 원 단위 · 품명은 기장 당시 저장값 · 오른쪽 +로 상세 열 펼치기",JOURNAL_HEADERS,header);
             var totals = new TreeMap<String,long[]>();
             int row = 4; long debit = 0, credit = 0;
             for (var entry : entries) {
@@ -35,11 +38,11 @@ public class BookkeepingExporter {
                 for (var line : entry.lines()) {
                     boolean dr = line.side().equals("차변");
                     write(journal, row++, List.of(entry.entryNumber(), LocalDate.parse(entry.entryDate()),LocalDate.parse(entry.receiptDate()),
-                            entry.vendor(),entry.memo(),line.account(),dr ? line.amount() : 0L,dr ? 0L : line.amount(),entry.postedBy(),
+                            entry.vendor(),entry.memo(),line.account(),dr ? line.amount() : 0L,dr ? 0L : line.amount(),entry.postedBy(),productNames(entry),
                             review.label(),review.reason(),entry.approvalNumber(),entry.businessNumber(),entry.receiptTime(),
                             NtsBusinessLookup.taxLabel(entry.businessLookup()),NtsBusinessLookup.stateLabel(entry.businessLookup()),
                             NtsBusinessLookup.checkedAt(entry.businessLookup()),entry.vendorAddress()),money,date);
-                    journal.getRow(row-1).getCell(9).setCellStyle(reviewStyles.get(review.code()));
+                    journal.getRow(row-1).getCell(REVIEW_COLUMN).setCellStyle(reviewStyles.get(review.code()));
                     long[] sum = totals.computeIfAbsent(line.account(), ignored -> new long[2]);
                     sum[dr ? 0 : 1] += line.amount();
                     if (dr) debit += line.amount(); else credit += line.amount();
@@ -53,23 +56,23 @@ public class BookkeepingExporter {
             for (var entry : totals.entrySet()) write(accounts,row++,List.of(entry.getKey(),entry.getValue()[0],entry.getValue()[1]),money,date);
             accounts.setAutoFilter(new CellRangeAddress(3,Math.max(3,row-1),0,2));
             writeTotal(accounts,row+1,3,Map.of(1,debit,2,credit),money,date);
-            var cancelled=sheet(book,"기장취소이력","취소 전표 원본 보존 · 분개장·발생 합계에서 제외 · 오른쪽 +로 상세 열 펼치기",CANCEL_HEADERS,header);
+            var cancelled=sheet(book,"기장취소이력","취소 전표 원본·기장 당시 품명 보존 · 분개장·발생 합계에서 제외 · 오른쪽 +로 상세 열 펼치기",CANCEL_HEADERS,header);
             row = 4;
             for (var entry : entries) if (entry.status().equals("CANCELLED")) {
                 var review=VatDeductionReview.legacy(entry.vatReview());
                 write(cancelled,row++,List.of(entry.entryNumber(),LocalDate.parse(entry.entryDate()),entry.vendor(),entry.memo(),entry.totalAmount(),
-                        entry.postedBy(),entry.cancelledBy(),entry.cancelledAt(),entry.cancelReason(),review.label(),review.reason(),entry.approvalNumber(),
+                        entry.postedBy(),entry.cancelledBy(),entry.cancelledAt(),entry.cancelReason(),productNames(entry),review.label(),review.reason(),entry.approvalNumber(),
                         entry.businessNumber(),entry.receiptTime(),NtsBusinessLookup.taxLabel(entry.businessLookup()),
                         NtsBusinessLookup.stateLabel(entry.businessLookup()),NtsBusinessLookup.checkedAt(entry.businessLookup()),entry.vendorAddress()),money,date);
-                cancelled.getRow(row-1).getCell(9).setCellStyle(reviewStyles.get(review.code()));
+                cancelled.getRow(row-1).getCell(REVIEW_COLUMN).setCellStyle(reviewStyles.get(review.code()));
             }
             cancelled.setAutoFilter(new CellRangeAddress(3,Math.max(3,row-1),0,CANCEL_HEADERS.size()-1));
             VatReviewWorkbook.guide(book);
             TaxInvoiceWorkbook.add(book,entries.stream().map(e->new TaxInvoiceWorkbook.Source(e.entryNumber(),
                     "POSTED".equals(e.status())?"기장":"취소 · 집계 제외",e.expenseId(),e.vendor(),e.taxInvoice())).toList());
             format(book);
-            collapseDetails(journal,9,JOURNAL_HEADERS.size()-1);
-            collapseDetails(cancelled,9,CANCEL_HEADERS.size()-1);
+            collapseDetails(journal,MAIN_COLUMNS,JOURNAL_HEADERS.size()-1);
+            collapseDetails(cancelled,MAIN_COLUMNS,CANCEL_HEADERS.size()-1);
             book.setSheetHidden(book.getSheetIndex(cancelled),row==4);
             book.setSheetHidden(book.getSheetIndex("부가세검토안내"),true);
             if(book.getSheet("세금계산서품목")!=null)book.setSheetHidden(book.getSheetIndex("세금계산서품목"),true);
@@ -81,7 +84,7 @@ public class BookkeepingExporter {
 
     private Sheet sheet(Workbook book,String title,String note,List<String> headers,CellStyle style) {
         var sheet=book.createSheet(title);
-        int visibleLast=Math.min(8,headers.size()-1);
+        int visibleLast=Math.min(MAIN_COLUMNS-1,headers.size()-1);
         sheet.createRow(0).createCell(0).setCellValue(title);
         sheet.createRow(1).createCell(0).setCellValue(note);
         sheet.addMergedRegion(new CellRangeAddress(0,0,0,visibleLast));
@@ -92,6 +95,7 @@ public class BookkeepingExporter {
             int width=22;
             if(label.equals("전표번호"))width=29;
             else if(label.equals("적요"))width=40;
+            else if(label.equals("구입 품명"))width=44;
             else if(label.equals("공제 검토 사유"))width=70;
             else if(label.contains("사유")||label.contains("주소"))width=46;
             else if(label.equals("계정과목")||label.equals("거래처"))width=26;
@@ -124,6 +128,11 @@ public class BookkeepingExporter {
         write(sheet,row,values,money,date);
     }
 
+    /** 과거 전표를 현재 영수증 값으로 보완하면 당시 기록이 바뀌므로 미저장을 명시합니다. */
+    private String productNames(BookkeepingService.Entry entry){
+        return entry.productNames()==null?"기장 당시 품명 미저장":entry.productNames();
+    }
+
     private void collapseDetails(Sheet sheet,int first,int last) {
         sheet.groupColumn(first,last);sheet.setColumnGroupCollapsed(first,true);
         for(int i=first;i<=last;i++)sheet.setColumnHidden(i,true);
@@ -145,6 +154,12 @@ public class BookkeepingExporter {
                     row.getCell(0).setCellStyle(s);row.setHeightInPoints(row.getRowNum()==0?28:38);continue;
                 }
                 if(!guide)row.setHeightInPoints(row.getRowNum()==3?32:36);
+                if(!guide&&row.getRowNum()>3&&sheet.getRow(3)!=null){
+                    Cell heading=sheet.getRow(3).getCell(PRODUCTS_COLUMN);
+                    Cell names=row.getCell(PRODUCTS_COLUMN);
+                    if(heading!=null&&"구입 품명".equals(heading.getStringCellValue())&&names!=null&&names.getCellType()==CellType.STRING)
+                        row.setHeightInPoints(Math.min(120,Math.max(36,names.getStringCellValue().lines().count()*15+8)));
+                }
                 for(Cell cell:row) {
                     String key=cell.getCellStyle().getIndex()+":"+total;
                     CellStyle styled=styles.computeIfAbsent(key,ignored->{
@@ -160,7 +175,7 @@ public class BookkeepingExporter {
             }
             if(!guide){
                 int lastColumn=sheet.getSheetName().equals("계정별발생")?2:
-                        sheet.getSheetName().equals("세금계산서품목")?sheet.getRow(3).getLastCellNum()-1:8;
+                        sheet.getSheetName().equals("세금계산서품목")?sheet.getRow(3).getLastCellNum()-1:MAIN_COLUMNS-1;
                 book.setPrintArea(book.getSheetIndex(sheet),0,lastColumn,0,sheet.getLastRowNum());
             }
         }

@@ -4,9 +4,9 @@ const $ = id => document.getElementById(id);
 // rows는 현재 조회 결과입니다. 목록 요청과 사진 작업의 진행 상태를 분리해 중복 동작을 줄입니다.
 let config, rows = [], uploading = false, loadRevision = 0, photoBusy = false, editorSaving = false;
 // 검토 폼의 입력 ID는 edit-필드명 규칙을 따르며, 서버 ExpenseInput과 같은 이름을 사용합니다.
-const fields = ["receiptDate","receiptTime","vendor","businessNumber","category","description","amount","supplyAmount","vatAmount","paymentMethod","approvalNumber","ownerName","department","note","vendorAddress"];
-let editorStatus = "REVIEW", editorSnapshot = "";
-const editorValues = () => JSON.stringify(fields.map(field => $("edit-"+field).value.trim()));
+const fields = ["receiptDate","receiptTime","vendor","businessNumber","category","description","amount","supplyAmount","vatAmount","paymentMethod","approvalNumber","ownerName","department","note","vendorAddress","productNames"];
+let editorStatus = "REVIEW", editorSnapshot = "", productNamesManual=false;
+const editorValues = () => JSON.stringify([fields.map(field => $("edit-"+field).value.trim()),productNamesManual]);
 const money = n => n == null ? "미확인" : new Intl.NumberFormat("ko-KR").format(n);
 // 변경 요청 표시 헤더와 JSON 오류 처리를 한곳에 모읍니다. 이 헤더는 로그인 인증 수단은 아닙니다.
 async function api(path, options = {}) {
@@ -49,7 +49,8 @@ function render() {
     if(state==="SUSPECTED")tr.className="duplicate-suspected-row";
     if(state==="EXCLUDED")tr.className="duplicate-excluded-row";
     const date = cell(expense.receiptDate || "날짜 미확인"); if(expense.receiptTime){const time=document.createElement("small");time.textContent=expense.receiptTime;date.append(time);} tr.append(date);
-    const vendor = cell(expense.vendor || "거래처 미확인"); const kind=document.createElement("small");kind.className="document-kind";kind.textContent=expense.documentType==="TAX_INVOICE" || expense.taxInvoice?"세금계산서":"영수증";vendor.append(kind); const description = document.createElement("small"); description.textContent = expense.description || "적요를 입력해 주세요"; vendor.append(description); tr.append(vendor);
+    const vendor = cell(expense.vendor || "거래처 미확인"); const kind=document.createElement("small");kind.className="document-kind";kind.textContent=expense.documentType==="TAX_INVOICE" || expense.taxInvoice?"세금계산서":"영수증";vendor.append(kind); const description = document.createElement("small"); description.textContent = expense.description || "적요를 입력해 주세요"; vendor.append(description);
+    if(expense.productNames){const names=document.createElement("small");names.textContent="구입 품명: "+expense.productNames.replaceAll("\n"," / ");vendor.append(names);} tr.append(vendor);
     if(expense.businessLookup){const tax=document.createElement("small");tax.textContent=expense.businessLookup.taxType;vendor.append(tax);}
     if(expense.businessNumber){const number=document.createElement("small");number.textContent="사업자번호 "+expense.businessNumber;vendor.append(number);}
     if(expense.pdfHash){const source=document.createElement("small");source.textContent=`PDF · ${expense.pdfPage}/${expense.pdfPageCount}쪽`;source.title=expense.originalName;vendor.append(source);}
@@ -82,10 +83,17 @@ function openEditor(expense) {
   if(expense.imagePath) { $("receipt-preview").src=`/api/expenses/${expense.id}/image?v=${expense.version}`; $("original-link").href=`/api/expenses/${expense.id}/image?v=${expense.version}`; } else $("receipt-preview").removeAttribute("src");
   $("analysis-source").textContent=expense.analysisSource==="OLLAMA"?"로컬 AI 분석":expense.analysisSource==="TAX_INVOICE"?"세금계산서 · 문서 분석":expense.analysisSource==="OCR_RULES"?"기본 모드 · Windows OCR + 규칙 분류":"직접 입력";
   $("analysis-message").textContent=expense.analysisMessage; $("ocr-text").textContent=expense.ocrText||"인식된 원문이 없습니다."; $("edit-error").hidden=true; $("edit-feedback").textContent="";
+  productNamesManual=!!expense.productNamesEdited;
+  $("product-names-ocr").textContent=expense.products?.extracted||"추출한 품명이 없습니다. 원본을 보고 직접 입력할 수 있습니다.";
+  productNamesMessage();
   InvoiceUI.open(expense);DuplicateUI.open(expense);BookkeepingUI.open(expense);NtsUI.open(expense);
   editorStatus=expense.status; editorSnapshot=editorValues();
   if(!$("editor").open) $("editor").showModal();
 }
+function productNamesMessage(){
+  $("product-names-note").textContent=productNamesManual?"직접 수정 · 저장하면 사진을 다시 읽어도 유지됩니다. 빈칸으로 저장한 경우도 유지됩니다.":"자동 추출 · 원본을 대조하고 한 줄에 품명 하나씩 수정하세요. 금액 합계에는 사용하지 않습니다.";
+}
+$("edit-productNames").addEventListener("input",()=>{productNamesManual=true;productNamesMessage();});
 // 사진과 PDF를 순서대로 처리합니다. PDF는 한 페이지를 한 영수증으로 등록하고 페이지별 진행·실패를 표시합니다.
 async function upload(files) {
   if(uploading || !files.length) return;
@@ -194,10 +202,12 @@ async function saveAndCloseEditor() {
 async function photoAction(action, quarterTurns=0) {
   if(InvoiceUI.isDirty()){notice("수정한 세금계산서 품목을 먼저 저장해 주세요.",true);return;}
   if(photoBusy || editorSaving)return;
-  if(action==="reanalyze" && !confirm("날짜·거래 시간·거래처·사업자번호·주소·계정과목·금액·결제수단·승인번호를 다시 인식하고 검토 대기로 변경합니다. 직접 작성한 적요·비고·사용자·부서는 유지합니다. 이전 오분류의 ‘도서 구입’ 기본값은 재검토합니다. 진행할까요?"))return;
+  if(action==="reanalyze" && !confirm("날짜·거래 시간·거래처·사업자번호·주소·계정과목·금액·결제수단·승인번호를 다시 인식하고 검토 대기로 변경합니다. 직접 작성한 적요·비고·사용자·부서·구입 품명은 유지합니다. 이전 오분류의 ‘도서 구입’ 기본값은 재검토합니다. 진행할까요?"))return;
   // 저장 전의 입력도 보호합니다. 빈 문맥은 재인식 결과가 제안한 값을 받을 수 있게 제외합니다.
+  const draftProductManual=productNamesManual;
   const preserved=action==="rotate"?fields:["description","note","ownerName","department"];
   const draft=Object.fromEntries(preserved.filter(field=>action==="rotate" || $("edit-"+field).value.trim()!=="").map(field=>[field,$("edit-"+field).value]));
+  if(action==="reanalyze"&&draftProductManual)draft.productNames=$("edit-productNames").value;
   const id=$("edit-id").value, version=Number($("edit-version").value);
   const hint=$("edit-description").value.trim();
   photoBusy=true;
@@ -212,6 +222,7 @@ async function photoAction(action, quarterTurns=0) {
     }
     await load();openEditor(expense);
     for(const [field,value] of Object.entries(draft))$("edit-"+field).value=value;
+    productNamesManual=productNamesManual||draftProductManual;productNamesMessage();
     if(action==="rotate")$("analysis-message").textContent="사진 방향을 저장했습니다. ‘사진 다시 읽기’로 인식을 다시 실행할 수 있습니다.";
   } catch(error) {$("edit-error").textContent=error.message;$("edit-error").hidden=false;}
   finally {photoBusy=false;controls.forEach(control=>control.disabled=false);BookkeepingUI.applyLocks();}
@@ -224,6 +235,7 @@ async function saveEditor(status) {
   const data={version:Number($("edit-version").value),status};
   for(const field of fields) { const value=$("edit-"+field).value.trim(); data[field]=["amount","supplyAmount","vatAmount"].includes(field)?(value===""?null:Number(value)):value; }
   data.taxInvoice=InvoiceUI.value();
+  data.productNamesEdited=productNamesManual;
   const saved=await api("/api/expenses/"+$("edit-id").value,{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify(data)});
   openEditor(saved);
   return saved;

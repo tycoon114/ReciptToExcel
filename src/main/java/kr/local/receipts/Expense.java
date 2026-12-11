@@ -66,7 +66,24 @@ public record Expense(
         String receiptTime,
         String vendorAddress,
         NtsBusinessLookup.Result businessLookup,
-        TaxInvoice taxInvoice) {
+        TaxInvoice taxInvoice,
+        ReceiptProducts products) {
+    /** 이전 생성자 호출은 새 품명 정보 없이도 계속 동작합니다. */
+    public Expense(Long id,String receiptDate,String vendor,String category,String description,Long amount,
+            Long supplyAmount,Long vatAmount,String paymentMethod,String ownerName,String department,String note,
+            String status,String analysisSource,String analysisMessage,String ocrText,String imagePath,String imageHash,
+            String originalName,String createdAt,int version,String approvalNumber,String pdfHash,Integer pdfPage,
+            Integer pdfPageCount,String duplicateState,String businessNumber,String receiptTime,String vendorAddress,
+            NtsBusinessLookup.Result businessLookup,TaxInvoice taxInvoice) {
+        this(id,receiptDate,vendor,category,description,amount,supplyAmount,vatAmount,paymentMethod,ownerName,department,
+                note,status,analysisSource,analysisMessage,ocrText,imagePath,imageHash,originalName,createdAt,version,
+                approvalNumber,pdfHash,pdfPage,pdfPageCount,duplicateState,businessNumber,receiptTime,vendorAddress,businessLookup,taxInvoice,ReceiptProducts.empty());
+    }
+    public Expense { products=products==null?ReceiptProducts.empty():products; }
+    @com.fasterxml.jackson.annotation.JsonProperty(value="productNames",access=com.fasterxml.jackson.annotation.JsonProperty.Access.READ_ONLY)
+    public String productNames(){return taxInvoice==null?products.effective():"";}
+    @com.fasterxml.jackson.annotation.JsonProperty(value="productNamesEdited",access=com.fasterxml.jackson.annotation.JsonProperty.Access.READ_ONLY)
+    public boolean productNamesEdited(){return taxInvoice==null&&products.edited();}
     /** 기존 내부 호출을 유지하는 호환 생성자입니다. 과거 내역의 세금계산서 정보는 비워 둡니다. */
     public Expense(Long id,String receiptDate,String vendor,String category,String description,Long amount,
             Long supplyAmount,Long vatAmount,String paymentMethod,String ownerName,String department,String note,

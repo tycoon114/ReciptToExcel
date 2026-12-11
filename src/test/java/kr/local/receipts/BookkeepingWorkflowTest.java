@@ -190,12 +190,57 @@ class BookkeepingWorkflowTest {
             assertTrue(journal.getRow(4).getCell(4).getStringCellValue().startsWith("=HYPERLINK"));
             assertEquals(22000,book.getSheet("기장취소이력").getRow(4).getCell(4).getNumericCellValue());
             assertEquals("=1+1",book.getSheet("기장취소이력").getRow(4).getCell(8).getStringCellValue());
-            assertEquals("00001234",journal.getRow(4).getCell(11).getStringCellValue());
-            assertEquals("00001234",book.getSheet("기장취소이력").getRow(4).getCell(11).getStringCellValue());
+            assertEquals("00001234",journal.getRow(4).getCell(12).getStringCellValue());
+            assertEquals("00001234",book.getSheet("기장취소이력").getRow(4).getCell(12).getStringCellValue());
         }
         var october=tree(call("GET","/api/bookkeeping/entries?month=2026-10&query="+query,null));assertEquals(1,october.size());
         assertEquals("CANCELLED",october.get(0).path("status").asText());
         var november=tree(call("GET","/api/bookkeeping/entries?month=2026-11&query="+query,null));assertEquals(1,november.size());
         assertEquals("POSTED",november.get(0).path("status").asText());
+    }
+
+    @Test void productNamesSnapshotSurvivesCancellationAndReceiptChanges()throws Exception {
+        var source=receipt(true);
+        String originalNames="갈비정식\n=1+1",newNames="수정 후 제육정식";
+        var input=edit(source,source.path("version").asInt());
+        input.put("productNames",originalNames);input.put("productNamesEdited",true);
+        var saved=call("PUT","/api/expenses/"+source.path("id").asLong(),input);ok(saved);
+        var first=post(tree(saved),"TOTAL_EXPENSE");long firstId=first.path("entry").path("id").asLong();
+        assertEquals(originalNames,first.path("entry").path("productNames").asText());
+        var cancelled=cancel(first,"품명 정정 후 재기장");
+        var correction=edit(cancelled.path("expense"),cancelled.path("expense").path("version").asInt());
+        correction.put("productNames",newNames);correction.put("productNamesEdited",true);
+        var changed=call("PUT","/api/expenses/"+source.path("id").asLong(),correction);ok(changed);
+        var second=post(tree(changed),"TOTAL_EXPENSE");
+        var oldEntry=bookkeeping.get(firstId);var newEntry=bookkeeping.get(second.path("entry").path("id").asLong());
+        assertEquals(originalNames,oldEntry.productNames());assertEquals("CANCELLED",oldEntry.status());
+        assertEquals(newNames,newEntry.productNames());assertEquals("POSTED",newEntry.status());
+        assertEquals(22000,oldEntry.totalAmount());assertEquals(22000,newEntry.totalAmount());
+        try(var book=new XSSFWorkbook(new ByteArrayInputStream(new BookkeepingExporter().export(List.of(newEntry,oldEntry))))){
+            var journal=book.getSheet("분개장");var history=book.getSheet("기장취소이력");
+            assertEquals("구입 품명",journal.getRow(3).getCell(9).getStringCellValue());
+            assertEquals(newNames,journal.getRow(4).getCell(9).getStringCellValue());
+            assertEquals(newNames,journal.getRow(5).getCell(9).getStringCellValue());
+            assertEquals(originalNames,history.getRow(4).getCell(9).getStringCellValue());
+            assertEquals(org.apache.poi.ss.usermodel.CellType.STRING,history.getRow(4).getCell(9).getCellType());
+            assertFalse(journal.isColumnHidden(9));assertTrue(journal.isColumnHidden(10));
+            assertEquals(22000,journal.getRow(4).getCell(6).getNumericCellValue());
+            assertEquals(22000,journal.getRow(5).getCell(7).getNumericCellValue());
+        }
+    }
+
+    @Test void oldVoucherWithoutSnapshotDoesNotBorrowCurrentProductNames()throws Exception {
+        var source=receipt(true);var first=post(source,"TOTAL_EXPENSE");long entryId=first.path("entry").path("id").asLong();
+        // 새 전표에 빈 품명을 저장한 경우와 과거 전표의 미저장을 구분합니다.
+        assertEquals("",bookkeeping.get(entryId).productNames());
+        db.update("UPDATE bookkeeping_entries SET product_names=NULL WHERE id=?",entryId);
+        var cancelled=cancel(first,"과거 전표 정정");
+        var correction=edit(cancelled.path("expense"),cancelled.path("expense").path("version").asInt());
+        correction.put("productNames","현재 영수증에만 있는 품명");correction.put("productNamesEdited",true);
+        var saved=call("PUT","/api/expenses/"+source.path("id").asLong(),correction);ok(saved);
+        var oldEntry=bookkeeping.get(entryId);assertNull(oldEntry.productNames());
+        try(var book=new XSSFWorkbook(new ByteArrayInputStream(new BookkeepingExporter().export(List.of(oldEntry))))){
+            assertEquals("기장 당시 품명 미저장",book.getSheet("기장취소이력").getRow(4).getCell(9).getStringCellValue());
+        }
     }
 }
