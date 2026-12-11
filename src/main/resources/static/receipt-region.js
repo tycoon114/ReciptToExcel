@@ -103,10 +103,31 @@ window.ReceiptRegionUI=(()=>{
     if(next.length>4000){message("구입 품명은 4,000자 이내로 입력해 주세요. 인식 결과를 줄여 주세요.",true);return;}
     setDraft(target,"구입 품명",next);
   }
+  let completingAmounts=false;
+  const amountIds=["edit-amount","edit-supplyAmount","edit-vatAmount"];
+  function amountMessage(text,computed=false){
+    const node=el("amount-completion-message");node.hidden=!text;node.textContent=text;node.dataset.computed=String(computed);
+  }
+  function resetAmounts(){
+    for(const id of amountIds){delete el(id).dataset.amountDerivedValue;}
+    amountMessage("");
+  }
   function completeMissingAmount(changedId){
+    if(completingAmounts||!amountIds.includes(changedId)||!el("editor").open||InvoiceUI.value()||el(changedId).disabled)return "";
+    if(el(changedId).value.trim()===""&&!el(changedId).validity.badInput){amountMessage("");return "";}
+    completingAmounts=true;
+    try{
+      const text=completeAmountValues(changedId);
+      if(text)amountMessage(text,text.includes("차액으로 채웠습니다"));
+      else if(el("amount-completion-message").dataset.computed!=="true")amountMessage("");
+      return text;
+    }finally{completingAmounts=false;}
+  }
+  function completeAmountValues(changedId){
     if(!["edit-amount","edit-supplyAmount","edit-vatAmount"].includes(changedId))return "";
     const read=id=>{
       const input=el(id),value=input.value.trim();
+      if(input.validity.badInput)throw new Error("금액에 숫자 외의 글자가 있습니다. 입력을 확인해 주세요.");
       if(value==="")return null;
       if(!/^[0-9]+$/.test(value)||!input.checkValidity())throw new Error("다른 금액의 입력 형식도 확인해 주세요. 차액 보완은 하지 않았습니다.");
       const number=Number(value);
@@ -117,10 +138,16 @@ window.ReceiptRegionUI=(()=>{
     try{total=read("edit-amount");supply=read("edit-supplyAmount");vat=read("edit-vatAmount");}
     catch(error){return error.message;}
     if(total===null)return "총금액이 없어 나머지 금액은 계산하지 않았습니다.";
-    if(supply!==null&&vat!==null)return supply+vat===total?"":"공급가액 + 부가세가 총금액과 다릅니다. 기존 값은 덮어쓰지 않았으니 원본과 대조해 수정해 주세요.";
+    const derived=id=>el(id).dataset.amountDerivedValue!==undefined&&el(id).dataset.amountDerivedValue===el(id).value;
+    // 이번 창에서 차액으로 채운 칸만 갱신합니다. 사용자가 건드린 칸과 저장된 기존 값은 유지합니다.
+    if(changedId!=="edit-supplyAmount"&&derived("edit-supplyAmount"))supply=null;
+    if(changedId!=="edit-vatAmount"&&derived("edit-vatAmount"))vat=null;
+    if(supply!==null&&vat!==null)return supply+vat===total?"":"공급가액 + 부가세가 총금액과 다릅니다. 이미 입력된 값(0원 포함)은 덮어쓰지 않았으니 원본과 대조해 수정해 주세요.";
     if(supply===null&&vat===null)return "공급가액·부가세가 모두 비어 있어 세율로 추정하지 않았습니다.";
-    const originalText=(el("ocr-text").textContent+"\n"+el("region-result").value).replace(/\s/g,"");
-    if(/면세|비과세|봉사료/.test(originalText))return "면세·비과세·봉사료 문구가 있어 차액 보완을 보류했습니다. 원본 금액 구성을 확인해 주세요.";
+    const originalText=el("ocr-text").textContent+(dialog().open?"\n"+el("region-result").value:"");
+    const separate=originalText.split(/\r?\n/).map(line=>line.replace(/\s/g,"")).filter(line=>/면세|비과세|봉사료/.test(line));
+    if(separate.some(line=>!/^(?:면세(?:금액|물품)?|비과세(?:금액)?|봉사료)[:：=•·]*[₩￦]?0(?:원)?$/.test(line)))
+      return "면세·비과세·봉사료가 0원이 아니거나 금액을 확인할 수 없어 차액 보완을 보류했습니다. 원본 금액 구성을 확인해 주세요.";
     const missing=supply===null?"supplyAmount":"vatAmount",known=supply===null?vat:supply;
     if(known>total)return "공급가액 또는 부가세가 총금액보다 커서 차액 보완하지 않았습니다.";
     const target=el("edit-"+missing);if(target.disabled)return "잠긴 금액은 차액 보완하지 않았습니다.";
@@ -131,6 +158,7 @@ window.ReceiptRegionUI=(()=>{
     if(note.disabled||nextNote.length>1000)return "계산 근거를 남길 비고 공간이 없어 차액 보완하지 않았습니다. 비고를 정리하거나 직접 입력해 주세요.";
     target.value=String(value);
     if(!target.checkValidity()){target.value="";return "계산 결과가 입력 범위와 맞지 않아 차액 보완하지 않았습니다.";}
+    target.dataset.amountDerivedValue=target.value;
     note.value=nextNote;
     for(const input of [target,note]){
       input.dispatchEvent(new Event("input",{bubbles:true}));input.dispatchEvent(new Event("change",{bubbles:true}));
@@ -141,6 +169,7 @@ window.ReceiptRegionUI=(()=>{
     if(target.maxLength>0&&value.length>target.maxLength){message(`${label}은 ${target.maxLength}자 이내로 수정해 주세요.`,true);return;}
     const previous=target.value;target.value=value;
     if(!target.checkValidity()){target.value=previous;message(`${label} 입력 형식에 맞게 인식 결과를 수정해 주세요.`,true);return;}
+    if(amountIds.includes(target.id))delete target.dataset.amountDerivedValue;
     const completion=completeMissingAmount(target.id);
     target.dispatchEvent(new Event("input",{bubbles:true}));target.dispatchEvent(new Event("change",{bubbles:true}));
     dialog().close();target.focus();el("edit-feedback").textContent=`${label} 입력칸에 반영했습니다. ${completion} 아직 저장하지 않았습니다. 기존 저장 버튼을 눌러 주세요.`;
@@ -221,9 +250,25 @@ window.ReceiptRegionUI=(()=>{
     el("region-read").addEventListener("click",read);el("region-result").addEventListener("input",update);
     el("region-add").addEventListener("click",()=>apply(false));el("region-replace").addEventListener("click",()=>apply(true));
     el("region-copy").addEventListener("click",copy);
+    for(const id of amountIds){
+      const input=el(id);
+      input.addEventListener("input",event=>{if(event.isTrusted)delete input.dataset.amountDerivedValue;});
+      input.addEventListener("change",()=>completeMissingAmount(id));
+      input.addEventListener("paste",event=>{
+        if(input.disabled||InvoiceUI.value())return;
+        const text=event.clipboardData?.getData("text");if(!text?.trim())return;
+        event.preventDefault();
+        try{
+          const value=cleanField(id.slice(5),text),before=input.value;input.value=value;
+          if(!input.checkValidity()){input.value=before;throw new Error("금액 입력 범위와 형식을 확인해 주세요.");}
+          delete input.dataset.amountDerivedValue;
+          input.dispatchEvent(new Event("input",{bubbles:true}));input.dispatchEvent(new Event("change",{bubbles:true}));
+        }catch(error){amountMessage(error.message);}
+      });
+    }
     for(const button of dialog().querySelectorAll("[data-region-field]"))button.addEventListener("click",()=>applyField(button.dataset.regionField));
     el("region-field").addEventListener("change",update);
     el("region-apply-field").addEventListener("click",()=>applyField(el("region-field").value));
   });
-  return {open};
+  return {open,resetAmounts};
 })();

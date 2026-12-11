@@ -120,6 +120,7 @@ function openEditor(expense) {
   productNamesMessage();
   InvoiceUI.open(expense);DuplicateUI.open(expense);BookkeepingUI.open(expense);NtsUI.open(expense);
   $("receipt-region-open").hidden=!!expense.taxInvoice||!expense.imagePath;
+  window.ReceiptRegionUI?.resetAmounts();
   editorStatus=expense.status; editorSnapshot=editorValues();
   if(!$("editor").open) $("editor").showModal();
 }
