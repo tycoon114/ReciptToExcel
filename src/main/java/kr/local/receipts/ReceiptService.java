@@ -349,6 +349,11 @@ public class ReceiptService {
 
     /** 통합 장부의 증빙 종류 필터입니다. 중복 비교는 필터와 무관하게 전체 장부를 사용합니다. */
     public List<Expense> filter(String month,String category,String query,String status,String sort,String documentType) {
+        return filter(month,category,query,status,sort,documentType,false);
+    }
+
+    /** 날짜 미확인은 선택 월과 별도로 조회하며 기존 전체 기간 API·엑셀 동작은 유지합니다. */
+    public List<Expense> filter(String month,String category,String query,String status,String sort,String documentType,boolean undated) {
         var kind=EvidenceKind.parse(documentType);
         if (month != null && !month.isBlank())
             try {
@@ -382,7 +387,7 @@ public class ReceiptService {
                 .filter(e->kind==EvidenceKind.AUTO||e.documentType().equals(kind.name()))
                 .filter(
                         e ->
-                                month == null
+                                undated ? e.receiptDate()==null||e.receiptDate().isBlank() : month == null
                                         || month.isBlank()
                                         || e.receiptDate() != null
                                                 && e.receiptDate().startsWith(month))

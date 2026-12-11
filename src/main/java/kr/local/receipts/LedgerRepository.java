@@ -61,6 +61,14 @@ public class LedgerRepository {
                 "SELECT * FROM expenses ORDER BY receipt_date DESC NULLS LAST, id DESC", MAPPER);
     }
 
+    /** 날짜 미확인 알림 건수는 전체 원본을 브라우저로 보내지 않고 계산합니다. */
+    public long countUndated(String documentType) {
+        EvidenceKind kind=EvidenceKind.parse(documentType);
+        String type=kind==EvidenceKind.AUTO?"":kind==EvidenceKind.RECEIPT?" AND tax_invoice_json IS NULL":" AND tax_invoice_json IS NOT NULL";
+        Long count=db.queryForObject("SELECT COUNT(*) FROM expenses WHERE (receipt_date IS NULL OR TRIM(receipt_date)='')"+type,Long.class);
+        return count==null?0:count;
+    }
+
     /** 관리 ID에 해당하는 내역이 없으면 404 오류로 응답합니다. */
     public Expense get(long id) {
         return db.query("SELECT * FROM expenses WHERE id=?", MAPPER, id).stream()

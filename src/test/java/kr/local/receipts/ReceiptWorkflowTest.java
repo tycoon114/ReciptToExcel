@@ -389,4 +389,51 @@ class ReceiptWorkflowTest {
                         .build(),
                 HttpResponse.BodyHandlers.ofByteArray());
     }
+
+    private void createMonthlyFixture(String prefix,String date,String status,int amount)throws Exception {
+        var created=call("POST","/api/expenses",null,null,true);assertEquals(200,created.statusCode());
+        var draft=tree(created);Map<String,Object> input=new LinkedHashMap<>();
+        input.put("receiptDate",date);input.put("vendor",prefix+"-"+amount);input.put("category","복리후생비");
+        input.put("description","직원 간식");input.put("amount",amount);input.put("paymentMethod","현금");
+        input.put("ownerName","");input.put("department","");input.put("note","");input.put("status",status);
+        input.put("version",draft.path("version").asInt());
+        var saved=call("PUT","/api/expenses/"+draft.path("id").asLong(),input,null,true);
+        assertEquals(200,saved.statusCode(),new String(saved.body(),java.nio.charset.StandardCharsets.UTF_8));
+    }
+
+    private java.util.Set<Double> monthlyExportAmounts(byte[] bytes,String prefix)throws Exception {
+        Set<Double> values=new HashSet<>();
+        try(var book=new XSSFWorkbook(new ByteArrayInputStream(bytes))){
+            var sheet=book.getSheet("지출장부");
+            for(var row:sheet){
+                if(row.getRowNum()<4)continue;
+                var party=row.getCell(ExcelExporter.column("거래처"));
+                if(party!=null&&party.getCellType()==org.apache.poi.ss.usermodel.CellType.STRING&&party.getStringCellValue().startsWith(prefix))
+                    values.add(row.getCell(ExcelExporter.column("총금액(원)")).getNumericCellValue());
+            }
+        }
+        return values;
+    }
+
+    @Test void monthlyAndUndatedViewsRemainSeparateAndExportsOnlyIncludeConfirmed()throws Exception {
+        String prefix="month-scope-"+UUID.randomUUID();
+        createMonthlyFixture(prefix,"2026-12-10","CONFIRMED",1100);
+        createMonthlyFixture(prefix,"2026-11-10","CONFIRMED",2200);
+        createMonthlyFixture(prefix,null,"REVIEW",3300);
+        createMonthlyFixture(prefix,"2026-12-11","REVIEW",4400);
+        String query=java.net.URLEncoder.encode(prefix,java.nio.charset.StandardCharsets.UTF_8);
+        var december=tree(call("GET","/api/expenses?month=2026-12&query="+query,null,null,false));
+        assertEquals(2,december.size());
+        for(var row:december)assertTrue(row.path("receiptDate").asText().startsWith("2026-12"));
+        var undated=tree(call("GET","/api/expenses?undated=true&month=2026-12&query="+query,null,null,false));
+        assertEquals(1,undated.size());assertEquals(3300,undated.get(0).path("amount").asInt());
+        assertTrue(undated.get(0).path("receiptDate").isNull());
+        var count=call("GET","/api/expenses/undated-count?documentType=RECEIPT",null,null,false);
+        assertEquals(200,count.statusCode());assertTrue(tree(count).path("count").asLong()>=1);
+        var selected=call("GET","/api/export.xlsx?month=2026-12&query="+query,null,null,false);
+        assertEquals(200,selected.statusCode());assertEquals(Set.of(1100d),monthlyExportAmounts(selected.body(),prefix));
+        var all=call("GET","/api/export.xlsx?query="+query,null,null,false);
+        assertEquals(200,all.statusCode());assertEquals(Set.of(1100d,2200d),monthlyExportAmounts(all.body(),prefix));
+    }
+
 }

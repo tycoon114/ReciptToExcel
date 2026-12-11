@@ -71,3 +71,13 @@ dialog{border:1px solid #d9e1ed;border-radius:15px;padding:0;color:var(--ink);wi
 #nts-settings{width:min(560px,94vw);padding:0} .nts-settings-content{padding:24px;line-height:1.7}.nts-settings-content>input{display:block;width:100%;box-sizing:border-box;margin:8px 0}.nts-settings-content>label{display:block;font-weight:600}.nts-settings-actions{display:flex;justify-content:flex-end;gap:10px;margin-top:20px}
 
 .nts-settings-content .form-note{font-size:12px;color:#66758a}.nts-settings-content hr{margin:22px 0}
+
+/* 기존 지출 내역의 월별 조회와 날짜 미확인 보기 */
+.expense-month-toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:16px 0 8px}
+.expense-month-controls{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.expense-month-controls label{display:flex;align-items:center;gap:8px;font-size:12px;font-weight:600}
+.expense-month-controls input{width:165px}
+.expense-date-scope{font-size:12px;color:#657792;line-height:1.7;margin:8px 0 16px}
+#expense-undated[aria-pressed="true"]{background:var(--blue);color:white}
+#export-link[aria-disabled="true"]{opacity:.5;cursor:not-allowed}
+@media(max-width:650px){.expense-month-toolbar{align-items:stretch}.expense-month-controls{gap:6px}.expense-month-controls .button{padding:8px}.expense-month-controls input{width:145px}}

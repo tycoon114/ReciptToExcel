@@ -23,17 +23,49 @@ async function api(path, options = {}) {
 function notice(message, error = false) { $("notice").textContent = message; $("notice").classList.toggle("error", error); $("notice").hidden = false; }
 // 서버가 제공한 분류·결제수단 목록을 선택지로 넣어 화면과 저장 검증의 값이 어긋나지 않게 합니다.
 function options(select, values) { for (const value of values) { const option = document.createElement("option"); option.value = value; option.textContent = value; select.append(option); } }
-// 조회와 엑셀 링크가 같은 월·분류·검색·정렬 값을 사용하도록 검색 조건을 직렬화합니다.
-function filters() { return new URLSearchParams({month:$("filter-month").value,category:$("filter-category").value,status:$("filter-status").value,query:$("filter-query").value.trim(),sort:$("filter-sort").value,documentType:$("filter-documentType").value}); }
+// 지출 내역은 현재 달이 기본이며, 날짜 미확인 보기에서도 선택한 월은 기억합니다.
+let expenseUndatedView=false;
+function currentExpenseMonth(){const d=new Date();return String(d.getFullYear()).padStart(4,"0")+"-"+String(d.getMonth()+1).padStart(2,"0");}
+let selectedExpenseMonth=currentExpenseMonth();
+function ensureExpenseMonth(){
+  const value=$("filter-month").value;
+  if(/^[0-9]{4}-(0[1-9]|1[0-2])$/.test(value)&&Number(value.slice(0,4))>0)selectedExpenseMonth=value;
+  else $("filter-month").value=selectedExpenseMonth;
+  return selectedExpenseMonth;
+}
+function updateExpenseScope(){
+  const month=ensureExpenseMonth(),[year,number]=month.split("-").map(Number);
+  $("expense-undated").setAttribute("aria-pressed",String(expenseUndatedView));
+  $("expense-date-scope").textContent=expenseUndatedView
+    ?"날짜 미확인 내역입니다. 날짜를 입력·저장하면 해당 월로 이동합니다. 월별 조회로 돌아가려면 이번 달 또는 이전·다음 달을 누르세요."
+    :`${year}년 ${number}월 지출 내역 · 합계와 건수는 현재 조회 조건 기준입니다. 다른 달의 자료는 조회 월을 바꿔 확인하세요.`;
+  const params=filters();params.delete("status");params.delete("undated");
+  $("export-link").href=expenseUndatedView?"#":"/api/export.xlsx?"+params;
+  $("export-link").setAttribute("aria-disabled",String(expenseUndatedView));
+  $("export-link").tabIndex=expenseUndatedView?-1:0;
+  $("export-link").title=expenseUndatedView?"월별 조회로 돌아가서 선택 월 엑셀을 받으세요.":`${year}년 ${number}월 · 현재 조건의 확정 건`;
+  $("export-all-link").title="조회 조건과 관계없이 모든 기간·증빙의 확정 건";
+}
+function moveExpenseMonth(offset){
+  const [year,month]=ensureExpenseMonth().split("-").map(Number),date=new Date();
+  date.setDate(1);date.setFullYear(year,month-1+offset,1);
+  if(date.getFullYear()<1||date.getFullYear()>9999)return;
+  selectedExpenseMonth=String(date.getFullYear()).padStart(4,"0")+"-"+String(date.getMonth()+1).padStart(2,"0");
+  $("filter-month").value=selectedExpenseMonth;expenseUndatedView=false;
+  load().catch(e=>notice(e.message,true));
+}
+// 조회와 선택 월 엑셀은 월·분류·검색·정렬 값을 공유합니다.
+function filters() { return new URLSearchParams({month:ensureExpenseMonth(),undated:String(expenseUndatedView),category:$("filter-category").value,status:$("filter-status").value,query:$("filter-query").value.trim(),sort:$("filter-sort").value,documentType:$("filter-documentType").value}); }
 // 빠르게 필터를 바꿔도 늦게 도착한 과거 응답이 최신 목록을 덮어쓰지 않게 요청 번호를 비교합니다.
 async function load() {
   const revision = ++loadRevision;
-  const [result, bookEntries] = await Promise.all([api("/api/expenses?"+filters()),api("/api/bookkeeping/entries")]);
+  updateExpenseScope();
+  const params=filters(),countParams=new URLSearchParams({documentType:$("filter-documentType").value});
+  const [result,bookEntries,undated] = await Promise.all([api("/api/expenses?"+params),api("/api/bookkeeping/entries"),api("/api/expenses/undated-count?"+countParams)]);
   if (revision !== loadRevision) return;
   BookkeepingUI.setEntries(bookEntries);
   rows = result; render();BookkeepingUI.renderJournal();
-  // 엑셀은 상태 필터와 관계없이 확정 건만 출력하므로 조회 상태만 다운로드 조건에서 뺍니다.
-  const params = filters(); params.delete("status"); $("export-link").href = "/api/export.xlsx?"+params;
+  $("expense-undated").textContent=`날짜 미확인 ${undated.count}건`;
 }
 // OCR와 입력 문구는 HTML로 해석하지 않고 textContent로 표시합니다.
 function cell(value, className) { const td = document.createElement("td"); td.textContent = value; if(className) td.className = className; return td; }
@@ -149,8 +181,20 @@ drop.addEventListener("dragover",e=>{e.preventDefault();drop.classList.add("drag
 window.addEventListener("dragover",e=>e.preventDefault()); window.addEventListener("drop",e=>e.preventDefault());
 // 조회·초기화·수동 입력 등 목록 화면의 사용자 동작을 연결합니다.
 $("filters").addEventListener("submit",e=>{e.preventDefault();load().catch(e=>notice(e.message,true));});
-$("reset-button").addEventListener("click",()=>{$("filters").reset();load().catch(e=>notice(e.message,true));});
-for(const id of ["filter-documentType","filter-month","filter-category","filter-status","filter-sort"]) $(id).addEventListener("change",()=>load().catch(e=>notice(e.message,true)));
+$("reset-button").addEventListener("click",()=>{
+  $("filters").reset();expenseUndatedView=false;selectedExpenseMonth=currentExpenseMonth();$("filter-month").value=selectedExpenseMonth;
+  load().catch(e=>notice(e.message,true));
+});
+$("filter-month").addEventListener("change",()=>{ensureExpenseMonth();expenseUndatedView=false;load().catch(e=>notice(e.message,true));});
+$("expense-prev-month").addEventListener("click",()=>moveExpenseMonth(-1));
+$("expense-next-month").addEventListener("click",()=>moveExpenseMonth(1));
+$("expense-this-month").addEventListener("click",()=>{selectedExpenseMonth=currentExpenseMonth();$("filter-month").value=selectedExpenseMonth;expenseUndatedView=false;load().catch(e=>notice(e.message,true));});
+$("expense-undated").addEventListener("click",()=>{
+  expenseUndatedView=true;$("filter-category").value="";$("filter-status").value="";$("filter-query").value="";
+  load().catch(e=>notice(e.message,true));
+});
+$("export-link").addEventListener("click",e=>{if($("export-link").getAttribute("aria-disabled")==="true"){e.preventDefault();notice("월별 조회로 돌아가서 선택 월 엑셀을 받아 주세요.");}});
+for(const id of ["filter-documentType","filter-category","filter-status","filter-sort"]) $(id).addEventListener("change",()=>load().catch(e=>notice(e.message,true)));
 $("refresh-button").addEventListener("click",()=>load().catch(e=>notice(e.message,true)));
 $("manual-button").addEventListener("click",async()=>{try { const expense=await api("/api/expenses?"+new URLSearchParams({documentType:DocumentForms.kind()}),{method:"POST"}); await load(); openEditor(expense); } catch(e) { notice(e.message,true); }});
 document.querySelectorAll(".close-editor").forEach(b=>b.addEventListener("click",()=>{if(!editorSaving && !photoBusy && !BookkeepingUI.isBusy() && !DuplicateUI.isBusy() && !NtsUI.isBusy())$("editor").close();}));
@@ -270,6 +314,7 @@ $("sync-button").addEventListener("click",async()=>{
 });
 // 처음 열 때 설정·선택 목록·연결 안내를 준비하고 장부를 조회합니다.
 async function init() {
+  $("filter-month").value=selectedExpenseMonth;updateExpenseScope();
   try { config=await api("/api/config"); options($("filter-category"),config.categories); options($("edit-category"),config.categories); options($("edit-paymentMethod"),config.payments);
     $("mode-label").textContent=config.aiEnabled?"로컬 AI 연결 모드 · "+config.aiModel:"무료 기본 모드 · OCR + 규칙";
     $("sheets-state").textContent=config.sheetsConfigured?"직접 연결 설정됨":"파일 가져오기"; $("sync-button").textContent=config.sheetsConfigured?"전체 확정 장부 전송 ↗":"연결 및 전송 안내 ↗";

@@ -66,8 +66,14 @@ public class ApiController {
             @RequestParam(defaultValue = "") String query,
             @RequestParam(defaultValue = "") String status,
             @RequestParam(defaultValue = "dateDesc") String sort,
-            @RequestParam(defaultValue="") String documentType) {
-        return service.filter(month, category, query, status, sort,documentType);
+            @RequestParam(defaultValue="") String documentType,
+            @RequestParam(defaultValue="false") boolean undated) {
+        return service.filter(month, category, query, status, sort,documentType,undated);
+    }
+
+    @GetMapping("/expenses/undated-count")
+    public Map<String,Long> undatedCount(@RequestParam(defaultValue="") String documentType) {
+        return Map.of("count",repo.countUndated(documentType));
     }
 
     /** 기장 목록에서 연결된 영수증을 다시 열 때 사용하는 단건 조회입니다. */
