@@ -1,3 +1,10 @@
+// 숫자 입력칸에서 휠로 금액이 증감하지 않도록 기본 동작 전에 포커스를 해제합니다.
+// 휠 자체는 차단하지 않아 화면·창 스크롤은 유지하며 동적 숫자 입력칸에도 적용합니다.
+document.addEventListener("wheel",event=>{
+  const input=event.target instanceof Element?event.target.closest('input[type="number"]'):null;
+  if(input&&document.activeElement===input)input.blur();
+},{capture:true,passive:true});
+
 // 화면 처리 진입점: 설정 조회 → 장부 목록 표시 → 사진 업로드·검토·저장 순서로 서버 API와 연결합니다.
 "use strict";
 const $ = id => document.getElementById(id);
