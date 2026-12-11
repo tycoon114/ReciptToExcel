@@ -205,6 +205,7 @@ public class ExcelExporter {
             // 열자마자 집계 값이 보이도록 수식 캐시를 계산한 뒤 파일 바이트를 만듭니다.
             VatReviewWorkbook.guide(book);
             TaxInvoiceWorkbook.add(book,expenses.stream().map(e->new TaxInvoiceWorkbook.Source("지출장부","확정",e.id(),e.vendor(),e.taxInvoice())).toList());
+            ExpenseWorkbookLayout.apply(book,ledger,summary,template);
             book.getCreationHelper().createFormulaEvaluator().evaluateAll();
             book.write(out);
             return out.toByteArray();

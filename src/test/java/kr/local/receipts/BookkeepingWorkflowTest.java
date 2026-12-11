@@ -184,14 +184,14 @@ class BookkeepingWorkflowTest {
         var exported=call("GET","/api/bookkeeping/export.xlsx?query="+query,null);ok(exported);
         try(var book=new XSSFWorkbook(new ByteArrayInputStream(exported.body()))){
             assertEquals(4,book.getNumberOfSheets());var journal=book.getSheet("분개장");
-            assertNotNull(journal);assertEquals(20000,journal.getRow(4).getCell(10).getNumericCellValue());
-            assertEquals(2000,journal.getRow(5).getCell(10).getNumericCellValue());assertEquals(22000,journal.getRow(6).getCell(11).getNumericCellValue());
-            assertEquals(org.apache.poi.ss.usermodel.CellType.STRING,journal.getRow(4).getCell(7).getCellType());
-            assertTrue(journal.getRow(4).getCell(7).getStringCellValue().startsWith("=HYPERLINK"));
-            assertEquals(22000,book.getSheet("기장취소이력").getRow(4).getCell(7).getNumericCellValue());
-            assertEquals("=1+1",book.getSheet("기장취소이력").getRow(4).getCell(11).getStringCellValue());
-            assertEquals("00001234",journal.getRow(4).getCell(13).getStringCellValue());
-            assertEquals("00001234",book.getSheet("기장취소이력").getRow(4).getCell(12).getStringCellValue());
+            assertNotNull(journal);assertEquals(20000,journal.getRow(4).getCell(6).getNumericCellValue());
+            assertEquals(2000,journal.getRow(5).getCell(6).getNumericCellValue());assertEquals(22000,journal.getRow(6).getCell(7).getNumericCellValue());
+            assertEquals(org.apache.poi.ss.usermodel.CellType.STRING,journal.getRow(4).getCell(4).getCellType());
+            assertTrue(journal.getRow(4).getCell(4).getStringCellValue().startsWith("=HYPERLINK"));
+            assertEquals(22000,book.getSheet("기장취소이력").getRow(4).getCell(4).getNumericCellValue());
+            assertEquals("=1+1",book.getSheet("기장취소이력").getRow(4).getCell(8).getStringCellValue());
+            assertEquals("00001234",journal.getRow(4).getCell(11).getStringCellValue());
+            assertEquals("00001234",book.getSheet("기장취소이력").getRow(4).getCell(11).getStringCellValue());
         }
         var october=tree(call("GET","/api/bookkeeping/entries?month=2026-10&query="+query,null));assertEquals(1,october.size());
         assertEquals("CANCELLED",october.get(0).path("status").asText());
