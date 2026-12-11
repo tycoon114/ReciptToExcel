@@ -64,7 +64,7 @@ class NtsBusinessWorkflowTest {
             var ledger=book.getSheet("지출장부");assertEquals(RESULT.taxType(),ledger.getRow(4).getCell(ExcelExporter.column("거래처과세유형")).getStringCellValue());
             assertEquals(RESULT.businessState(),ledger.getRow(4).getCell(ExcelExporter.column("사업자상태")).getStringCellValue());
             assertEquals(RESULT.checkedAt(),ledger.getRow(4).getCell(ExcelExporter.column("사업자조회일시(UTC)")).getStringCellValue());
-            assertEquals("거래처주소",ledger.getRow(3).getCell(ExcelExporter.HEADERS.size()-1).getStringCellValue());
+            assertEquals("거래처주소",ledger.getRow(3).getCell(ExcelExporter.column("거래처주소")).getStringCellValue());
         }
         var posted=bookkeeping.post(saved.id(),new BookkeepingService.PostInput(saved.version(),"2026-10-28",
                 BookkeepingService.CREDIT_ACCOUNTS.get(0),"TOTAL_EXPENSE","검토자","직원 점심"));

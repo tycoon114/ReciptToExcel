@@ -98,19 +98,19 @@ class VatDeductionReviewTest {
         var candidate=new Fixture();var blocked=new Fixture();blocked.category="접대비";
         var unknown=new Fixture();unknown.lookup=null;var zero=new Fixture();zero.vat=0L;zero.supply=11000L;
         var rows=List.of(candidate.expense(),blocked.expense(),unknown.expense(),zero.expense());
-        assertEquals(3,ExcelExporter.column("부가세 공제 검토"));assertEquals(4,ExcelExporter.column("공제 검토 사유"));
+        assertEquals(4,ExcelExporter.column("부가세 공제 검토"));assertEquals(5,ExcelExporter.column("공제 검토 사유"));
         try(var book=new XSSFWorkbook(new ByteArrayInputStream(new ExcelExporter().export(rows,false)))){
             var sheet=book.getSheet("지출장부");
-            assertEquals("공제 후보",sheet.getRow(4).getCell(3).getStringCellValue());
-            assertEquals("불공제 검토",sheet.getRow(5).getCell(3).getStringCellValue());
-            assertEquals("확인 필요",sheet.getRow(6).getCell(3).getStringCellValue());
-            assertEquals("세액 없음",sheet.getRow(7).getCell(3).getStringCellValue());
-            assertNotEquals(sheet.getRow(4).getCell(3).getCellStyle().getIndex(),sheet.getRow(5).getCell(3).getCellStyle().getIndex());
+            assertEquals("공제 후보",sheet.getRow(4).getCell(ExcelExporter.column("부가세 공제 검토")).getStringCellValue());
+            assertEquals("불공제 검토",sheet.getRow(5).getCell(ExcelExporter.column("부가세 공제 검토")).getStringCellValue());
+            assertEquals("확인 필요",sheet.getRow(6).getCell(ExcelExporter.column("부가세 공제 검토")).getStringCellValue());
+            assertEquals("세액 없음",sheet.getRow(7).getCell(ExcelExporter.column("부가세 공제 검토")).getStringCellValue());
+            assertNotEquals(sheet.getRow(4).getCell(ExcelExporter.column("부가세 공제 검토")).getCellStyle().getIndex(),sheet.getRow(5).getCell(ExcelExporter.column("부가세 공제 검토")).getCellStyle().getIndex());
             assertEquals(44000,sheet.getRow(9).getCell(ExcelExporter.column("총금액(원)")).getNumericCellValue());
             var summary=book.getSheet("계정별집계");
             assertEquals(33000,summary.getRow(4).getCell(2).getNumericCellValue());
             assertEquals(11000,summary.getRow(4+ReceiptAnalyzer.CATEGORIES.indexOf("접대비")).getCell(2).getNumericCellValue());
-            assertEquals("거래처주소",sheet.getRow(3).getCell(ExcelExporter.HEADERS.size()-1).getStringCellValue());
+            assertEquals("거래처주소",sheet.getRow(3).getCell(ExcelExporter.column("거래처주소")).getStringCellValue());
             assertNotNull(book.getSheet("부가세검토안내"));
         }
         try(var book=new XSSFWorkbook(new ByteArrayInputStream(new ExcelExporter().export(List.of(),true)))){

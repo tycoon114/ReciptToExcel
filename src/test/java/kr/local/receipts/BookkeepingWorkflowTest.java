@@ -184,14 +184,14 @@ class BookkeepingWorkflowTest {
         var exported=call("GET","/api/bookkeeping/export.xlsx?query="+query,null);ok(exported);
         try(var book=new XSSFWorkbook(new ByteArrayInputStream(exported.body()))){
             assertEquals(4,book.getNumberOfSheets());var journal=book.getSheet("분개장");
-            assertNotNull(journal);assertEquals(20000,journal.getRow(4).getCell(6).getNumericCellValue());
-            assertEquals(2000,journal.getRow(5).getCell(6).getNumericCellValue());assertEquals(22000,journal.getRow(6).getCell(7).getNumericCellValue());
-            assertEquals(org.apache.poi.ss.usermodel.CellType.STRING,journal.getRow(4).getCell(4).getCellType());
-            assertTrue(journal.getRow(4).getCell(4).getStringCellValue().startsWith("=HYPERLINK"));
-            assertEquals(22000,book.getSheet("기장취소이력").getRow(4).getCell(4).getNumericCellValue());
-            assertEquals("=1+1",book.getSheet("기장취소이력").getRow(4).getCell(8).getStringCellValue());
-            assertEquals("00001234",journal.getRow(4).getCell(12).getStringCellValue());
-            assertEquals("00001234",book.getSheet("기장취소이력").getRow(4).getCell(12).getStringCellValue());
+            assertNotNull(journal);assertEquals(20000,journal.getRow(4).getCell(BookkeepingExporter.column(journal,"차변(원)")).getNumericCellValue());
+            assertEquals(2000,journal.getRow(5).getCell(BookkeepingExporter.column(journal,"차변(원)")).getNumericCellValue());assertEquals(22000,journal.getRow(6).getCell(BookkeepingExporter.column(journal,"대변(원)")).getNumericCellValue());
+            assertEquals(org.apache.poi.ss.usermodel.CellType.STRING,journal.getRow(4).getCell(BookkeepingExporter.column(journal,"적요")).getCellType());
+            assertTrue(journal.getRow(4).getCell(BookkeepingExporter.column(journal,"적요")).getStringCellValue().startsWith("=HYPERLINK"));
+            assertEquals(22000,book.getSheet("기장취소이력").getRow(4).getCell(BookkeepingExporter.column(book.getSheet("기장취소이력"),"원전표 금액(원)")).getNumericCellValue());
+            assertEquals("=1+1",book.getSheet("기장취소이력").getRow(4).getCell(BookkeepingExporter.column(book.getSheet("기장취소이력"),"취소사유")).getStringCellValue());
+            assertEquals("00001234",journal.getRow(4).getCell(BookkeepingExporter.column(journal,"승인번호")).getStringCellValue());
+            assertEquals("00001234",book.getSheet("기장취소이력").getRow(4).getCell(BookkeepingExporter.column(book.getSheet("기장취소이력"),"승인번호")).getStringCellValue());
         }
         var october=tree(call("GET","/api/bookkeeping/entries?month=2026-10&query="+query,null));assertEquals(1,october.size());
         assertEquals("CANCELLED",october.get(0).path("status").asText());
@@ -199,14 +199,14 @@ class BookkeepingWorkflowTest {
         assertEquals("POSTED",november.get(0).path("status").asText());
         var selectedNovember=call("GET","/api/bookkeeping/export.xlsx?month=2026-11&query="+query,null);ok(selectedNovember);
         try(var book=new XSSFWorkbook(new ByteArrayInputStream(selectedNovember.body()))){
-            assertEquals(20000,book.getSheet("분개장").getRow(4).getCell(6).getNumericCellValue());
+            assertEquals(20000,book.getSheet("분개장").getRow(4).getCell(BookkeepingExporter.column(book.getSheet("분개장"),"차변(원)")).getNumericCellValue());
             assertNull(book.getSheet("기장취소이력").getRow(4));
             assertTrue(book.isSheetHidden(book.getSheetIndex("기장취소이력")));
         }
         var selectedOctober=call("GET","/api/bookkeeping/export.xlsx?month=2026-10&query="+query,null);ok(selectedOctober);
         try(var book=new XSSFWorkbook(new ByteArrayInputStream(selectedOctober.body()))){
             assertNull(book.getSheet("분개장").getRow(4));
-            assertEquals(22000,book.getSheet("기장취소이력").getRow(4).getCell(4).getNumericCellValue());
+            assertEquals(22000,book.getSheet("기장취소이력").getRow(4).getCell(BookkeepingExporter.column(book.getSheet("기장취소이력"),"원전표 금액(원)")).getNumericCellValue());
             assertFalse(book.isSheetHidden(book.getSheetIndex("기장취소이력")));
         }
     }
@@ -230,14 +230,20 @@ class BookkeepingWorkflowTest {
         assertEquals(22000,oldEntry.totalAmount());assertEquals(22000,newEntry.totalAmount());
         try(var book=new XSSFWorkbook(new ByteArrayInputStream(new BookkeepingExporter().export(List.of(newEntry,oldEntry))))){
             var journal=book.getSheet("분개장");var history=book.getSheet("기장취소이력");
-            assertEquals("구입 품명",journal.getRow(3).getCell(9).getStringCellValue());
-            assertEquals(newNames,journal.getRow(4).getCell(9).getStringCellValue());
-            assertEquals(newNames,journal.getRow(5).getCell(9).getStringCellValue());
-            assertEquals(originalNames,history.getRow(4).getCell(9).getStringCellValue());
-            assertEquals(org.apache.poi.ss.usermodel.CellType.STRING,history.getRow(4).getCell(9).getCellType());
-            assertFalse(journal.isColumnHidden(9));assertTrue(journal.isColumnHidden(10));
-            assertEquals(22000,journal.getRow(4).getCell(6).getNumericCellValue());
-            assertEquals(22000,journal.getRow(5).getCell(7).getNumericCellValue());
+            assertEquals("구입 품명",journal.getRow(3).getCell(BookkeepingExporter.column(journal,"구입 품명")).getStringCellValue());
+            assertEquals(newNames,journal.getRow(4).getCell(BookkeepingExporter.column(journal,"구입 품명")).getStringCellValue());
+            assertEquals(BookkeepingExporter.column(journal,"거래일")+1,BookkeepingExporter.column(journal,"거래시간"));
+            assertEquals(BookkeepingExporter.column(journal,"적요")+1,BookkeepingExporter.column(journal,"구입 품명"));
+            assertEquals(BookkeepingExporter.column(journal,"구입 품명")+1,BookkeepingExporter.column(journal,"거래처주소"));
+            assertFalse(journal.isColumnHidden(BookkeepingExporter.column(journal,"거래시간")));
+            assertFalse(journal.isColumnHidden(BookkeepingExporter.column(journal,"거래처주소")));
+            assertFalse(history.isColumnHidden(BookkeepingExporter.column(history,"거래처주소")));
+            assertEquals(newNames,journal.getRow(5).getCell(BookkeepingExporter.column(journal,"구입 품명")).getStringCellValue());
+            assertEquals(originalNames,history.getRow(4).getCell(BookkeepingExporter.column(history,"구입 품명")).getStringCellValue());
+            assertEquals(org.apache.poi.ss.usermodel.CellType.STRING,history.getRow(4).getCell(BookkeepingExporter.column(history,"구입 품명")).getCellType());
+            assertFalse(journal.isColumnHidden(BookkeepingExporter.column(journal,"구입 품명")));assertTrue(journal.isColumnHidden(BookkeepingExporter.column(journal,"부가세 공제 검토")));
+            assertEquals(22000,journal.getRow(4).getCell(BookkeepingExporter.column(journal,"차변(원)")).getNumericCellValue());
+            assertEquals(22000,journal.getRow(5).getCell(BookkeepingExporter.column(journal,"대변(원)")).getNumericCellValue());
         }
     }
 
@@ -252,7 +258,7 @@ class BookkeepingWorkflowTest {
         var saved=call("PUT","/api/expenses/"+source.path("id").asLong(),correction);ok(saved);
         var oldEntry=bookkeeping.get(entryId);assertNull(oldEntry.productNames());
         try(var book=new XSSFWorkbook(new ByteArrayInputStream(new BookkeepingExporter().export(List.of(oldEntry))))){
-            assertEquals("기장 당시 품명 미저장",book.getSheet("기장취소이력").getRow(4).getCell(9).getStringCellValue());
+            assertEquals("기장 당시 품명 미저장",book.getSheet("기장취소이력").getRow(4).getCell(BookkeepingExporter.column(book.getSheet("기장취소이력"),"구입 품명")).getStringCellValue());
         }
     }
 }

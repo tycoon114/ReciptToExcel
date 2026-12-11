@@ -65,7 +65,7 @@ class TaxInvoiceWorkflowTest {
             var items=book.getSheet("세금계산서품목");assertNotNull(items);
             assertEquals(50000,items.getRow(4).getCell(12).getNumericCellValue());assertEquals(2.5,items.getRow(5).getCell(11).getNumericCellValue());
             assertEquals("00001234",items.getRow(4).getCell(4).getStringCellValue());
-            assertEquals("거래처주소",ledger.getRow(3).getCell(ExcelExporter.HEADERS.size()-1).getStringCellValue());
+            assertEquals("거래처주소",ledger.getRow(3).getCell(ExcelExporter.column("거래처주소")).getStringCellValue());
         }
         var posted=bookkeeping.post(saved.id(),new BookkeepingService.PostInput(saved.version(),"2026-11-02",
                 BookkeepingService.CREDIT_ACCOUNTS.get(0),"TOTAL_EXPENSE","검토자","사무용품")).entry();

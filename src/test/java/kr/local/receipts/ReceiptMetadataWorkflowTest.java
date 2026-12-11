@@ -46,7 +46,7 @@ class ReceiptMetadataWorkflowTest {
             assertEquals("13:04:09", ledger.getRow(4).getCell(ExcelExporter.column("거래시간")).getStringCellValue());
             assertEquals("@", ledger.getRow(4).getCell(ExcelExporter.column("사업자등록번호")).getCellStyle().getDataFormatString());
             assertEquals("거래처주소", ledger.getRow(3).getCell(ExcelExporter.column("거래처주소")).getStringCellValue());
-            assertEquals(address, ledger.getRow(4).getCell(ExcelExporter.HEADERS.size()-1).getStringCellValue());
+            assertEquals(address, ledger.getRow(4).getCell(ExcelExporter.column("거래처주소")).getStringCellValue());
         }
         assertThrows(org.springframework.web.server.ResponseStatusException.class,
                 () -> receipts.save(saved.id(), input(saved, "123-45-67890", "13:04:09", address)));
@@ -63,7 +63,7 @@ class ReceiptMetadataWorkflowTest {
         assertEquals(changed.vendorAddress(), entry.vendorAddress());
         try (var book = new XSSFWorkbook(new ByteArrayInputStream(new BookkeepingExporter().export(List.of(entry))))) {
             var journal = book.getSheet("분개장");
-            int last = journal.getRow(3).getLastCellNum()-1;
+            int last = BookkeepingExporter.column(journal,"거래처주소");
             assertEquals("거래처주소", journal.getRow(3).getCell(last).getStringCellValue());
             assertEquals(changed.vendorAddress(), journal.getRow(4).getCell(last).getStringCellValue());
         }

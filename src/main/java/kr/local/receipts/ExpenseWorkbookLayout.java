@@ -57,17 +57,17 @@ final class ExpenseWorkbookLayout {
             sheet.setDisplayGridlines(false);
         }
         if(!template) {
-            // HEADERS·values는 구글 전송과 공유하므로 열 순서와 값은 보존합니다.
+            // 주요 입력 열과 마지막 비고는 보이고 처리 메타데이터만 접습니다.
             collapse(ledger,ExcelExporter.column("관리ID"),ExcelExporter.column("관리ID"));
             collapse(ledger,ExcelExporter.column("부가세 공제 검토"),ExcelExporter.column("공제 검토 사유"));
-            collapse(ledger,ExcelExporter.column("검토상태"),ExcelExporter.HEADERS.size()-1);
+            collapse(ledger,ExcelExporter.column("검토상태"),ExcelExporter.column("비고")-1);
         }
         for(Sheet sheet:List.of(ledger,summary)) {
             sheet.getPrintSetup().setPaperSize(PrintSetup.A4_PAPERSIZE);sheet.getPrintSetup().setLandscape(true);
             sheet.getPrintSetup().setFitWidth((short)1);sheet.getPrintSetup().setFitHeight((short)0);sheet.setFitToPage(true);
             sheet.setRepeatingRows(new CellRangeAddress(3,3,-1,-1));sheet.getFooter().setRight("&P / &N");
             int first=sheet==ledger&&!template?ExcelExporter.column("지출일자"):0;
-            int last=sheet==summary?2:ExcelExporter.PRODUCT_NAMES_COLUMN;
+            int last=sheet==summary?2:ExcelExporter.LAST_COLUMN;
             book.setPrintArea(book.getSheetIndex(sheet),first,last,0,sheet.getLastRowNum());
         }
         book.setSheetHidden(book.getSheetIndex("부가세검토안내"),true);

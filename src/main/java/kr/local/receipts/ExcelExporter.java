@@ -23,12 +23,21 @@ public class ExcelExporter {
                     "사업자등록번호", "거래시간", "거래처과세유형", "사업자상태", "사업자조회일시(UTC)",
                     "증빙종류", "세금계산서번호", "공급받는자사업자번호", "공급받는자상호", "거래처주소");
 
-    /** 열이 늘어나도 집계·서식·입력 검증이 다른 항목으로 밀리지 않도록 머리글 이름을 기준으로 합니다. */
-    /** 구입 품명은 XLSX 전용 열입니다. 구글 전송과 공유하는 HEADERS·values는 유지합니다. */
-    public static final int PRODUCT_NAMES_COLUMN=HEADERS.size();
+    /** 구글 전송의 HEADERS·values 순서는 유지하고 XLSX 표시 순서만 분리합니다. */
+    public static final List<String> XLSX_HEADERS=xlsxHeaders();
+    public static final int PRODUCT_NAMES_COLUMN=column("구입 품명");
+    public static final int LAST_COLUMN=XLSX_HEADERS.size()-1;
+    private static List<String> xlsxHeaders() {
+        var names=new ArrayList<>(HEADERS);
+        names.remove("비고");names.remove("거래처주소");
+        names.remove("거래시간");names.add(names.indexOf("지출일자")+1,"거래시간");
+        int afterDescription=names.indexOf("적요")+1;
+        names.add(afterDescription,"구입 품명");names.add(afterDescription+1,"거래처주소");
+        names.add("비고");
+        return List.copyOf(names);
+    }
     public static int column(String name) {
-        if("구입 품명".equals(name))return PRODUCT_NAMES_COLUMN;
-        int index=HEADERS.indexOf(name);
+        int index=XLSX_HEADERS.indexOf(name);
         if(index<0)throw new IllegalArgumentException("알 수 없는 장부 열입니다.");
         return index;
     }
@@ -64,7 +73,7 @@ public class ExcelExporter {
             wrap.cloneStyleFrom(text);
             wrap.setWrapText(true);
             put(ledger, 0, 0, template ? "경비 지출장부 · 입력 양식" : "경비 지출장부", title);
-            ledger.addMergedRegion(new CellRangeAddress(0, 0, 0, PRODUCT_NAMES_COLUMN));
+            ledger.addMergedRegion(new CellRangeAddress(0, 0, 0, LAST_COLUMN));
             ledger.getRow(0).setHeightInPoints(34);
             put(
                     ledger,
@@ -75,28 +84,27 @@ public class ExcelExporter {
                                     ? "파란 글씨 칸에 입력 · 미확인 세액은 빈칸 · 세액 합계는 입력값만 합산"
                                     : "확정 건 · 조회 조건과 정렬 적용 · 미확인 세액은 빈칸 · 세액 합계는 입력값만 합산"),
                     text);
-            ledger.addMergedRegion(new CellRangeAddress(1, 1, 0, PRODUCT_NAMES_COLUMN));
-            for (int c = 0; c < HEADERS.size(); c++) put(ledger, 3, c, HEADERS.get(c), header);
-            put(ledger,3,PRODUCT_NAMES_COLUMN,"구입 품명",header);
+            ledger.addMergedRegion(new CellRangeAddress(1, 1, 0, LAST_COLUMN));
+            for (int c = 0; c < XLSX_HEADERS.size(); c++) put(ledger, 3, c, XLSX_HEADERS.get(c), header);
             ledger.setColumnWidth(PRODUCT_NAMES_COLUMN,44*256);
             // POI 행 번호는 0부터, 수식의 엑셀 행 번호는 1부터 시작하므로 데이터 첫 행은 각각 4와 5입니다.
             int count = template ? 200 : Math.max(1, expenses.size()), lastExcel = count + 4;
             for (int i = 0; i < count; i++) {
                 int r = i + 4;
-                for (int c = 0; c < HEADERS.size(); c++) put(ledger, r, c, "", template ? editable : text);
+                for (int c = 0; c < XLSX_HEADERS.size(); c++) put(ledger, r, c, "", template ? editable : text);
                 ledger.getRow(r).setHeightInPoints(template ? 30 : 78);
                 put(ledger,r,PRODUCT_NAMES_COLUMN,i<expenses.size()?expenses.get(i).productNames():"",wrap);
                 for (String name : List.of("총금액(원)","공급가액(원)","부가세(원)")) ledger.getRow(r).getCell(column(name)).setCellStyle(money);
                 ledger.getRow(r).getCell(1).setCellStyle(date);
                 for (String name : List.of("적요","비고","공제 검토 사유")) ledger.getRow(r).getCell(column(name)).setCellStyle(wrap);
                 for (String name : List.of("승인번호","사업자등록번호","거래시간","세금계산서번호","공급받는자사업자번호")) ledger.getRow(r).getCell(column(name)).setCellStyle(identifier);
-                ledger.getRow(r).getCell(HEADERS.size() - 1).setCellStyle(wrap);
+                ledger.getRow(r).getCell(column("거래처주소")).setCellStyle(wrap);
                 if (i < expenses.size()) {
                     Expense e = expenses.get(i);
                     ledger.getRow(r).getCell(column("부가세 공제 검토")).setCellStyle(reviewStyles.get(e.vatReview().code()));
                     var values = values(e);
                     for (int c = 0; c < HEADERS.size(); c++) {
-                        var cell = ledger.getRow(r).getCell(c);
+                        var cell = ledger.getRow(r).getCell(column(HEADERS.get(c)));
                         Object v = values.get(c);
                         if (c == 1 && e.receiptDate() != null)
                             cell.setCellValue(LocalDate.parse(e.receiptDate()).atStartOfDay());
@@ -120,10 +128,10 @@ public class ExcelExporter {
                                 + lastExcel
                                 + ")");
             }
-            ledger.setAutoFilter(new CellRangeAddress(3, count + 3, 0, PRODUCT_NAMES_COLUMN));
+            ledger.setAutoFilter(new CellRangeAddress(3, count + 3, 0, LAST_COLUMN));
             ledger.createFreezePane(4, 4);
             int[] widths = {10, 14, 24, 18, 70, 16, 34, 19, 19, 17, 15, 14, 16, 40, 14, 18, 32, 24, 22, 16, 40, 18, 28, 18, 30, 24, 28, 52};
-            for (int c = 0; c < widths.length; c++) ledger.setColumnWidth(c, widths[c] * 256);
+            for (int c = 0; c < widths.length; c++) ledger.setColumnWidth(column(HEADERS.get(c)), widths[c] * 256);
             // 빈 양식을 엑셀에서 직접 입력할 때도 앱과 같은 계정과목·결제수단 목록을 사용합니다.
             var validation = ledger.getDataValidationHelper();
             for (var spec :

@@ -70,6 +70,13 @@ class ReceiptProductsTest {
             assertEquals("구입 품명",sheet.getRow(3).getCell(ExcelExporter.PRODUCT_NAMES_COLUMN).getStringCellValue());
             assertEquals(CellType.STRING,cell.getCellType());assertEquals(e.productNames(),cell.getStringCellValue());
             assertFalse(sheet.isColumnHidden(ExcelExporter.PRODUCT_NAMES_COLUMN));
+            assertEquals(ExcelExporter.column("지출일자")+1,ExcelExporter.column("거래시간"));
+            assertFalse(sheet.isColumnHidden(ExcelExporter.column("거래시간")));
+            assertEquals(ExcelExporter.column("적요")+1,ExcelExporter.PRODUCT_NAMES_COLUMN);
+            assertEquals(ExcelExporter.PRODUCT_NAMES_COLUMN+1,ExcelExporter.column("거래처주소"));
+            assertFalse(sheet.isColumnHidden(ExcelExporter.column("거래처주소")));
+            assertFalse(sheet.isColumnHidden(ExcelExporter.column("비고")));
+            assertEquals("비고",sheet.getRow(3).getCell(sheet.getRow(3).getLastCellNum()-1).getStringCellValue());
             assertEquals(21000d,sheet.getRow(4).getCell(ExcelExporter.column("총금액(원)")).getNumericCellValue());
             assertEquals(21000d,sheet.getRow(6).getCell(ExcelExporter.column("총금액(원)")).getNumericCellValue());
             assertEquals(ExcelExporter.HEADERS.size(),ExcelExporter.values(e).size());

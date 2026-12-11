@@ -11,13 +11,18 @@ import java.util.*;
 /** 경비 분개와 취소 이력을 보존하며, 기본 보기에는 주요 기장 항목만 표시합니다. */
 @Service
 public class BookkeepingExporter {
-    private static final int MAIN_COLUMNS=10;
-    private static final int PRODUCTS_COLUMN=9;
-    private static final int REVIEW_COLUMN=10;
-    private static final List<String> JOURNAL_HEADERS=List.of("전표번호","기장일","거래일","거래처","적요","계정과목","차변(원)","대변(원)","기장자","구입 품명",
-            "부가세 공제 검토","공제 검토 사유","승인번호","사업자등록번호","거래시간","거래처과세유형","사업자상태","사업자조회일시(UTC)","거래처주소");
-    private static final List<String> CANCEL_HEADERS=List.of("전표번호","기장일","거래처","적요","원전표 금액(원)","기장자","취소자","취소시각(UTC)","취소사유","구입 품명",
-            "부가세 공제 검토","공제 검토 사유","승인번호","사업자등록번호","거래시간","거래처과세유형","사업자상태","사업자조회일시(UTC)","거래처주소");
+    private static final List<String> JOURNAL_HEADERS=List.of("전표번호","기장일","거래일","거래시간","거래처","계정과목","적요","구입 품명","거래처주소","차변(원)","대변(원)","기장자",
+            "부가세 공제 검토","공제 검토 사유","승인번호","사업자등록번호","거래처과세유형","사업자상태","사업자조회일시(UTC)");
+    private static final List<String> CANCEL_HEADERS=List.of("전표번호","기장일","거래일","거래시간","거래처","적요","구입 품명","거래처주소","원전표 금액(원)","기장자","취소자","취소시각(UTC)","취소사유",
+            "부가세 공제 검토","공제 검토 사유","승인번호","사업자등록번호","거래처과세유형","사업자상태","사업자조회일시(UTC)");
+
+    static int column(Sheet sheet,String name) {
+        for(Cell cell:sheet.getRow(3))if(cell.getCellType()==CellType.STRING&&name.equals(cell.getStringCellValue()))return cell.getColumnIndex();
+        return -1;
+    }
+    private static int visibleColumns(List<String> headers) {
+        int review=headers.indexOf("부가세 공제 검토");return review<0?headers.size():review;
+    }
 
     /** 집계는 기장 완료 전표만 사용하며, 취소 원본은 별도 시트에 보존합니다. */
     public byte[] export(List<BookkeepingService.Entry> entries) throws IOException {
@@ -38,18 +43,18 @@ public class BookkeepingExporter {
                 for (var line : entry.lines()) {
                     boolean dr = line.side().equals("차변");
                     write(journal, row++, List.of(entry.entryNumber(), LocalDate.parse(entry.entryDate()),LocalDate.parse(entry.receiptDate()),
-                            entry.vendor(),entry.memo(),line.account(),dr ? line.amount() : 0L,dr ? 0L : line.amount(),entry.postedBy(),productNames(entry),
-                            review.label(),review.reason(),entry.approvalNumber(),entry.businessNumber(),entry.receiptTime(),
+                            entry.receiptTime(),entry.vendor(),line.account(),entry.memo(),productNames(entry),entry.vendorAddress(),dr ? line.amount() : 0L,dr ? 0L : line.amount(),entry.postedBy(),
+                            review.label(),review.reason(),entry.approvalNumber(),entry.businessNumber(),
                             NtsBusinessLookup.taxLabel(entry.businessLookup()),NtsBusinessLookup.stateLabel(entry.businessLookup()),
-                            NtsBusinessLookup.checkedAt(entry.businessLookup()),entry.vendorAddress()),money,date);
-                    journal.getRow(row-1).getCell(REVIEW_COLUMN).setCellStyle(reviewStyles.get(review.code()));
+                            NtsBusinessLookup.checkedAt(entry.businessLookup())),money,date);
+                    journal.getRow(row-1).getCell(column(journal,"부가세 공제 검토")).setCellStyle(reviewStyles.get(review.code()));
                     long[] sum = totals.computeIfAbsent(line.account(), ignored -> new long[2]);
                     sum[dr ? 0 : 1] += line.amount();
                     if (dr) debit += line.amount(); else credit += line.amount();
                 }
             }
             journal.setAutoFilter(new CellRangeAddress(3,Math.max(3,row-1),0,JOURNAL_HEADERS.size()-1));
-            writeTotal(journal,row+1,JOURNAL_HEADERS.size(),Map.of(6,debit,7,credit),money,date);
+            writeTotal(journal,row+1,JOURNAL_HEADERS.size(),Map.of(column(journal,"차변(원)"),debit,column(journal,"대변(원)"),credit),money,date);
             var accounts = sheet(book,"계정별발생","활성 전표의 차변·대변 발생 합계 · 기초 잔액·매출·결산 미포함 · 잔액이나 재무제표가 아닙니다.",
                     List.of("계정과목","차변 발생액(원)","대변 발생액(원)"),header);
             row = 4;
@@ -60,19 +65,19 @@ public class BookkeepingExporter {
             row = 4;
             for (var entry : entries) if (entry.status().equals("CANCELLED")) {
                 var review=VatDeductionReview.legacy(entry.vatReview());
-                write(cancelled,row++,List.of(entry.entryNumber(),LocalDate.parse(entry.entryDate()),entry.vendor(),entry.memo(),entry.totalAmount(),
-                        entry.postedBy(),entry.cancelledBy(),entry.cancelledAt(),entry.cancelReason(),productNames(entry),review.label(),review.reason(),entry.approvalNumber(),
-                        entry.businessNumber(),entry.receiptTime(),NtsBusinessLookup.taxLabel(entry.businessLookup()),
-                        NtsBusinessLookup.stateLabel(entry.businessLookup()),NtsBusinessLookup.checkedAt(entry.businessLookup()),entry.vendorAddress()),money,date);
-                cancelled.getRow(row-1).getCell(REVIEW_COLUMN).setCellStyle(reviewStyles.get(review.code()));
+                write(cancelled,row++,List.of(entry.entryNumber(),LocalDate.parse(entry.entryDate()),LocalDate.parse(entry.receiptDate()),entry.receiptTime(),entry.vendor(),entry.memo(),productNames(entry),entry.vendorAddress(),entry.totalAmount(),
+                        entry.postedBy(),entry.cancelledBy(),entry.cancelledAt(),entry.cancelReason(),review.label(),review.reason(),entry.approvalNumber(),
+                        entry.businessNumber(),NtsBusinessLookup.taxLabel(entry.businessLookup()),
+                        NtsBusinessLookup.stateLabel(entry.businessLookup()),NtsBusinessLookup.checkedAt(entry.businessLookup())),money,date);
+                cancelled.getRow(row-1).getCell(column(cancelled,"부가세 공제 검토")).setCellStyle(reviewStyles.get(review.code()));
             }
             cancelled.setAutoFilter(new CellRangeAddress(3,Math.max(3,row-1),0,CANCEL_HEADERS.size()-1));
             VatReviewWorkbook.guide(book);
             TaxInvoiceWorkbook.add(book,entries.stream().map(e->new TaxInvoiceWorkbook.Source(e.entryNumber(),
                     "POSTED".equals(e.status())?"기장":"취소 · 집계 제외",e.expenseId(),e.vendor(),e.taxInvoice())).toList());
             format(book);
-            collapseDetails(journal,MAIN_COLUMNS,JOURNAL_HEADERS.size()-1);
-            collapseDetails(cancelled,MAIN_COLUMNS,CANCEL_HEADERS.size()-1);
+            collapseDetails(journal,visibleColumns(JOURNAL_HEADERS),JOURNAL_HEADERS.size()-1);
+            collapseDetails(cancelled,visibleColumns(CANCEL_HEADERS),CANCEL_HEADERS.size()-1);
             book.setSheetHidden(book.getSheetIndex(cancelled),row==4);
             book.setSheetHidden(book.getSheetIndex("부가세검토안내"),true);
             if(book.getSheet("세금계산서품목")!=null)book.setSheetHidden(book.getSheetIndex("세금계산서품목"),true);
@@ -84,7 +89,7 @@ public class BookkeepingExporter {
 
     private Sheet sheet(Workbook book,String title,String note,List<String> headers,CellStyle style) {
         var sheet=book.createSheet(title);
-        int visibleLast=Math.min(MAIN_COLUMNS-1,headers.size()-1);
+        int visibleLast=visibleColumns(headers)-1;
         sheet.createRow(0).createCell(0).setCellValue(title);
         sheet.createRow(1).createCell(0).setCellValue(note);
         sheet.addMergedRegion(new CellRangeAddress(0,0,0,visibleLast));
@@ -155,8 +160,9 @@ public class BookkeepingExporter {
                 }
                 if(!guide)row.setHeightInPoints(row.getRowNum()==3?32:36);
                 if(!guide&&row.getRowNum()>3&&sheet.getRow(3)!=null){
-                    Cell heading=sheet.getRow(3).getCell(PRODUCTS_COLUMN);
-                    Cell names=row.getCell(PRODUCTS_COLUMN);
+                    int products=column(sheet,"구입 품명");
+                    Cell heading=products<0?null:sheet.getRow(3).getCell(products);
+                    Cell names=products<0?null:row.getCell(products);
                     if(heading!=null&&"구입 품명".equals(heading.getStringCellValue())&&names!=null&&names.getCellType()==CellType.STRING)
                         row.setHeightInPoints(Math.min(120,Math.max(36,names.getStringCellValue().lines().count()*15+8)));
                 }
@@ -175,7 +181,7 @@ public class BookkeepingExporter {
             }
             if(!guide){
                 int lastColumn=sheet.getSheetName().equals("계정별발생")?2:
-                        sheet.getSheetName().equals("세금계산서품목")?sheet.getRow(3).getLastCellNum()-1:MAIN_COLUMNS-1;
+                        sheet.getSheetName().equals("세금계산서품목")?sheet.getRow(3).getLastCellNum()-1:column(sheet,"부가세 공제 검토")-1;
                 book.setPrintArea(book.getSheetIndex(sheet),0,lastColumn,0,sheet.getLastRowNum());
             }
         }
