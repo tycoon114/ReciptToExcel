@@ -4,6 +4,22 @@
 const BookkeepingUI = (() => {
   const el = id => document.getElementById(id);
   let entries = [], source = null, busy = false;
+  function currentMonth(){const d=new Date();return String(d.getFullYear()).padStart(4,"0")+"-"+String(d.getMonth()+1).padStart(2,"0");}
+  let selectedMonth=currentMonth();
+  function ensureMonth(){
+    const value=el("book-month").value;
+    if(/^[0-9]{4}-(0[1-9]|1[0-2])$/.test(value)&&Number(value.slice(0,4))>0)selectedMonth=value;
+    else el("book-month").value=selectedMonth;
+    return selectedMonth;
+  }
+  function moveMonth(offset){
+    const [year,month]=ensureMonth().split("-").map(Number),date=new Date();
+    date.setDate(1);date.setFullYear(year,month-1+offset,1);
+    if(date.getFullYear()<1||date.getFullYear()>9999)return;
+    selectedMonth=String(date.getFullYear()).padStart(4,"0")+"-"+String(date.getMonth()+1).padStart(2,"0");
+    el("book-month").value=selectedMonth;renderJournal();
+  }
+  function thisMonth(){selectedMonth=currentMonth();el("book-month").value=selectedMonth;renderJournal();}
   const activeFor = id => entries.find(e => e.expenseId === id && e.status === "POSTED");
   const hasHistory = id => entries.some(e => e.expenseId === id);
   function td(text, numeric=false) {
@@ -16,12 +32,13 @@ const BookkeepingUI = (() => {
     badge.textContent=posted?"기장 완료":hasHistory(expense.id)?"취소 후 미기장":"미기장";cell.append(badge);
     if(posted){const note=document.createElement("small");note.textContent=posted.entryNumber;cell.append(note);}return cell;
   }
+  // 전체 전표는 과거 기장·취소 이력과 편집 잠금 판별에 계속 사용하고 화면만 월별로 좁힙니다.
   function setEntries(value){entries=value;}
 
   // 집계는 기장일·검색 조건의 활성 전표만 사용합니다. 상태 선택은 화면 목록에만 적용합니다.
   function renderJournal() {
-    const month=el("book-month").value, query=el("book-query").value.trim().toLowerCase();
-    const matching=entries.filter(e=>(!month || e.entryDate.startsWith(month))
+    const month=ensureMonth(), query=el("book-query").value.trim().toLowerCase();
+    const matching=entries.filter(e=>e.entryDate.startsWith(month)
       && `${e.entryNumber} ${e.vendor} ${e.memo} ${e.debitAccount} ${e.creditAccount} ${e.approvalNumber || ""}`.toLowerCase().includes(query));
     const active=matching.filter(e=>e.status==="POSTED");
     el("book-posted-count").textContent=active.length+"건";
@@ -49,6 +66,11 @@ const BookkeepingUI = (() => {
     el("book-empty").hidden=visible.length>0;
     el("book-empty").textContent=entries.length?"조회 조건에 맞는 기장 전표가 없습니다.":"기장 전표가 없습니다. 영수증을 확정한 뒤 검토 창에서 전표를 기장하세요.";
     el("book-export").href="/api/bookkeeping/export.xlsx?"+new URLSearchParams({month,query:el("book-query").value.trim()});
+    el("book-export").setAttribute("aria-disabled","false");
+    const [year,number]=month.split("-").map(Number);
+    el("book-date-scope").textContent=`${year}년 ${number}월 기장 내역 · 기장일 기준 · 합계와 건수는 선택 월·검색 조건 기준입니다.`;
+    el("book-export").title=`${year}년 ${number}월 · 검색 조건 적용 · 취소 이력은 별도 시트`;
+    el("book-export-all").title="검색·상태 조건과 관계없이 모든 기간의 기장 전표와 취소 이력";
   }
 
   function open(expense){
@@ -134,12 +156,16 @@ const BookkeepingUI = (() => {
   }
 
   async function init(){
+    el("book-month").value=selectedMonth;renderJournal();
     const settings=await api("/api/bookkeeping/config");options(el("book-credit"),settings.creditAccounts);
     el("book-post").addEventListener("click",()=>perform("post"));el("book-cancel").addEventListener("click",()=>perform("cancel"));
     for(const id of ["book-credit","book-tax"])el(id).addEventListener("change",preview);
     el("book-filters").addEventListener("submit",event=>{event.preventDefault();renderJournal();});
     for(const id of ["book-month","book-status"])el(id).addEventListener("change",renderJournal);
-    el("book-reset").addEventListener("click",()=>{el("book-filters").reset();renderJournal();});
+    el("book-reset").addEventListener("click",()=>{el("book-filters").reset();thisMonth();});
+    el("book-prev-month").addEventListener("click",()=>moveMonth(-1));
+    el("book-next-month").addEventListener("click",()=>moveMonth(1));
+    el("book-this-month").addEventListener("click",thisMonth);
   }
   return {init,setEntries,renderJournal,statusCell,open,applyLocks,isBusy:()=>busy};
 })();

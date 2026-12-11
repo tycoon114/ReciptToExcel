@@ -197,6 +197,18 @@ class BookkeepingWorkflowTest {
         assertEquals("CANCELLED",october.get(0).path("status").asText());
         var november=tree(call("GET","/api/bookkeeping/entries?month=2026-11&query="+query,null));assertEquals(1,november.size());
         assertEquals("POSTED",november.get(0).path("status").asText());
+        var selectedNovember=call("GET","/api/bookkeeping/export.xlsx?month=2026-11&query="+query,null);ok(selectedNovember);
+        try(var book=new XSSFWorkbook(new ByteArrayInputStream(selectedNovember.body()))){
+            assertEquals(20000,book.getSheet("분개장").getRow(4).getCell(6).getNumericCellValue());
+            assertNull(book.getSheet("기장취소이력").getRow(4));
+            assertTrue(book.isSheetHidden(book.getSheetIndex("기장취소이력")));
+        }
+        var selectedOctober=call("GET","/api/bookkeeping/export.xlsx?month=2026-10&query="+query,null);ok(selectedOctober);
+        try(var book=new XSSFWorkbook(new ByteArrayInputStream(selectedOctober.body()))){
+            assertNull(book.getSheet("분개장").getRow(4));
+            assertEquals(22000,book.getSheet("기장취소이력").getRow(4).getCell(4).getNumericCellValue());
+            assertFalse(book.isSheetHidden(book.getSheetIndex("기장취소이력")));
+        }
     }
 
     @Test void productNamesSnapshotSurvivesCancellationAndReceiptChanges()throws Exception {
