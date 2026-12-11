@@ -112,18 +112,18 @@ window.ReceiptRegionUI=(()=>{
     for(const id of amountIds){delete el(id).dataset.amountDerivedValue;}
     amountMessage("");
   }
-  function completeMissingAmount(changedId){
+  function completeMissingAmount(changedId,fromRegion=false){
     if(completingAmounts||!amountIds.includes(changedId)||!el("editor").open||InvoiceUI.value()||el(changedId).disabled)return "";
     if(el(changedId).value.trim()===""&&!el(changedId).validity.badInput){amountMessage("");return "";}
     completingAmounts=true;
     try{
-      const text=completeAmountValues(changedId);
+      const text=completeAmountValues(changedId,fromRegion);
       if(text)amountMessage(text,text.includes("차액으로 채웠습니다"));
       else if(el("amount-completion-message").dataset.computed!=="true")amountMessage("");
       return text;
     }finally{completingAmounts=false;}
   }
-  function completeAmountValues(changedId){
+  function completeAmountValues(changedId,fromRegion=false){
     if(!["edit-amount","edit-supplyAmount","edit-vatAmount"].includes(changedId))return "";
     const read=id=>{
       const input=el(id),value=input.value.trim();
@@ -134,14 +134,16 @@ window.ReceiptRegionUI=(()=>{
       if(!Number.isSafeInteger(number)||number<0||number>999999999999)throw new Error("다른 금액이 유효하지 않아 차액 보완하지 않았습니다.");
       return number;
     };
+    // 부분 인식으로 적용한 값을 기준으로 반대쪽 기존 값은 무시하고 재계산합니다.
+    const replaceSupply=fromRegion&&changedId==="edit-vatAmount",replaceVat=fromRegion&&changedId==="edit-supplyAmount";
     let total,supply,vat;
-    try{total=read("edit-amount");supply=read("edit-supplyAmount");vat=read("edit-vatAmount");}
+    try{total=read("edit-amount");supply=replaceSupply?null:read("edit-supplyAmount");vat=replaceVat?null:read("edit-vatAmount");}
     catch(error){return error.message;}
     if(total===null)return "총금액이 없어 나머지 금액은 계산하지 않았습니다.";
     const derived=id=>el(id).dataset.amountDerivedValue!==undefined&&el(id).dataset.amountDerivedValue===el(id).value;
     // 이번 창에서 차액으로 채운 칸만 갱신합니다. 사용자가 건드린 칸과 저장된 기존 값은 유지합니다.
-    if(changedId!=="edit-supplyAmount"&&derived("edit-supplyAmount"))supply=null;
-    if(changedId!=="edit-vatAmount"&&derived("edit-vatAmount"))vat=null;
+    if(!replaceVat&&changedId!=="edit-supplyAmount"&&derived("edit-supplyAmount"))supply=null;
+    if(!replaceSupply&&changedId!=="edit-vatAmount"&&derived("edit-vatAmount"))vat=null;
     if(supply!==null&&vat!==null)return supply+vat===total?"":"공급가액 + 부가세가 총금액과 다릅니다. 이미 입력된 값(0원 포함)은 덮어쓰지 않았으니 원본과 대조해 수정해 주세요.";
     if(supply===null&&vat===null)return "공급가액·부가세가 모두 비어 있어 세율로 추정하지 않았습니다.";
     const originalText=el("ocr-text").textContent+(dialog().open?"\n"+el("region-result").value:"");
@@ -153,11 +155,13 @@ window.ReceiptRegionUI=(()=>{
     const target=el("edit-"+missing);if(target.disabled)return "잠긴 금액은 차액 보완하지 않았습니다.";
     const value=total-known,format=n=>new Intl.NumberFormat("ko-KR").format(n);
     const label=fieldLabels[missing],knownLabel=missing==="supplyAmount"?"부가세":"공급가액";
-    const trace=`[영역 OCR 차액 보완 기록] ${label} ${format(value)}원 = 총금액 ${format(total)}원 - ${knownLabel} ${format(known)}원 (계산값 · 원본 확인 필요)`;
+    const previous=target.value;
+    const replacement=replaceSupply||replaceVat?` · 변경 전 ${label}: ${previous.trim()||"빈칸"}`:"";
+    const trace=`[영역 OCR 차액 보완 기록] ${label} ${format(value)}원 = 총금액 ${format(total)}원 - ${knownLabel} ${format(known)}원 (계산값 · 원본 확인 필요)${replacement}`;
     const note=el("edit-note"),oldNote=note.value.trim(),nextNote=oldNote.split("\n").includes(trace)?oldNote:oldNote+(oldNote?"\n":"")+trace;
     if(note.disabled||nextNote.length>1000)return "계산 근거를 남길 비고 공간이 없어 차액 보완하지 않았습니다. 비고를 정리하거나 직접 입력해 주세요.";
     target.value=String(value);
-    if(!target.checkValidity()){target.value="";return "계산 결과가 입력 범위와 맞지 않아 차액 보완하지 않았습니다.";}
+    if(!target.checkValidity()){target.value=previous;return "계산 결과가 입력 범위와 맞지 않아 차액 보완하지 않았습니다.";}
     target.dataset.amountDerivedValue=target.value;
     note.value=nextNote;
     for(const input of [target,note]){
@@ -170,7 +174,7 @@ window.ReceiptRegionUI=(()=>{
     const previous=target.value;target.value=value;
     if(!target.checkValidity()){target.value=previous;message(`${label} 입력 형식에 맞게 인식 결과를 수정해 주세요.`,true);return;}
     if(amountIds.includes(target.id))delete target.dataset.amountDerivedValue;
-    const completion=completeMissingAmount(target.id);
+    const completion=completeMissingAmount(target.id,true);
     target.dispatchEvent(new Event("input",{bubbles:true}));target.dispatchEvent(new Event("change",{bubbles:true}));
     dialog().close();target.focus();el("edit-feedback").textContent=`${label} 입력칸에 반영했습니다. ${completion} 아직 저장하지 않았습니다. 기존 저장 버튼을 눌러 주세요.`;
   }
