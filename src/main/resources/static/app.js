@@ -119,6 +119,7 @@ function openEditor(expense) {
   $("product-names-ocr").textContent=expense.products?.extracted||"추출한 품명이 없습니다. 원본을 보고 직접 입력할 수 있습니다.";
   productNamesMessage();
   InvoiceUI.open(expense);DuplicateUI.open(expense);BookkeepingUI.open(expense);NtsUI.open(expense);
+  $("receipt-region-open").hidden=!!expense.taxInvoice||!expense.imagePath;
   editorStatus=expense.status; editorSnapshot=editorValues();
   if(!$("editor").open) $("editor").showModal();
 }

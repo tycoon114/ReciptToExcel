@@ -46,4 +46,21 @@ class OcrSelectionTest {
         assertThrows(ResponseStatusException.class,()->router.read(temp));assertArrayEquals(new int[]{1,1},calls);
         settings.save(windows());assertEquals("Windows",router.read(temp).text());assertArrayEquals(new int[]{2,1},calls);
     }
+
+    @Test void regionReadsChosenEngineOnceWithoutReceiptFieldRecovery()throws Exception {
+        var mapper=JsonMapper.builder().build();var settings=new OcrSettings(temp.resolve("region-settings.properties"),windows());
+        int[] calls={0,0};
+        var windows=new WindowsOcr(mapper){
+            @Override public Result read(Path image){throw new AssertionError("Full-receipt OCR must not run for a region");}
+            @Override protected Result readNative(Path image){calls[0]++;return new Result("Windows region","");}
+        };
+        var paddle=new PaddleOcr(mapper,1){
+            @Override public WindowsOcr.Result read(Path image,OcrSettings.Selection value){throw new AssertionError("Full-receipt retry must not run for a region");}
+            @Override public WindowsOcr.Result readRegion(Path image,OcrSettings.Selection value){calls[1]++;return new WindowsOcr.Result("Paddle region","");}
+        };
+        var router=new SelectedReceiptOcr(windows,paddle,settings);
+        assertEquals("Windows region",router.readRegion(temp).text());settings.save(paddle());
+        assertEquals("Paddle region",router.readRegion(temp).text());assertArrayEquals(new int[]{1,1},calls);
+    }
+
 }

@@ -31,6 +31,7 @@ public class PaddleOcr {
         var reply=request(Map.of("action","check"),s);
         return "PaddleOCR 실행 확인 완료 · "+s.detector()+" / korean_PP-OCRv5_mobile_rec · PaddlePaddle "+reply.path("version").asText();
     }
+    public synchronized WindowsOcr.Result readRegion(Path image,OcrSettings.Selection s){return recognize(image,s);}
     public synchronized WindowsOcr.Result read(Path image,OcrSettings.Selection s){
         var first=recognize(image,s);
         var alternatives=new ArrayList<String>();
