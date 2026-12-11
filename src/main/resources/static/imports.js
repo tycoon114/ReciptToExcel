@@ -9,6 +9,8 @@ window.ImportHome=(()=>{
   const states={PENDING:"분석 대기",READY:"추출 완료",REVIEW:"원본 확인 필요",FAILED:"분석 실패",PHOTO_PENDING:"사진 처리 대기"};
   function message(text,error=false){el("import-status").textContent=text;el("import-status").hidden=false;el("import-status").classList.toggle("error",error);}
   function showView(view){
+    // 화면 표시만 전환하며 자료 가져오기·월별 기능과 데이터는 그대로 유지합니다.
+    if(document.body.dataset.importWorkspacesHidden==="true"&&view!=="legacy")view="legacy";
     const sections={imports:"import-home",monthly:"monthly-results",legacy:"legacy-workspace"};
     const buttons={imports:["imports-nav","mobile-imports"],monthly:["monthly-nav","mobile-monthly"],legacy:["legacy-nav","mobile-legacy"]};
     for(const [name,id] of Object.entries(sections)){
@@ -333,7 +335,7 @@ window.ImportHome=(()=>{
       event.preventDefault();
       if(!el("import-home").hidden && !event.target.closest?.(".import-card"))message("자료 종류에 맞는 카드 안에 파일을 놓아 주세요.",true);
     });
-    showView("imports");
+    showView(document.body.dataset.importWorkspacesHidden==="true"?"legacy":"imports");
     window.addEventListener("workspace-view",event=>{
       if(event.detail==="imports")refresh().catch(error=>message("자료 목록을 불러오지 못했습니다. "+error.message,true));
     });
