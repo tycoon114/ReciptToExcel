@@ -1,4 +1,4 @@
-﻿param([switch]$SkipTests, [string]$JdkHome, [string]$PaddleBundle, [string]$ManualDirectory)
+﻿param([switch]$SkipTests, [string]$JdkHome, [string]$PaddleBundle, [string]$ManualDirectory, [switch]$SkipPdfManuals)
 
 # 실행 파일·서버·전용 Java를 묶는 개발자용 배포 명령입니다. 결과물은 Java가 없는 PC에서도 실행됩니다.
 $ErrorActionPreference = 'Stop'
@@ -43,7 +43,7 @@ try {
     Copy-Item -LiteralPath 'docs\RELEASE.md' -Destination (Join-Path $packageRoot 'README.md')
     Copy-Item -LiteralPath 'release\ReceiptToExcel.cmd' -Destination $packageRoot
     New-Item -ItemType Directory -Path (Join-Path $packageRoot 'docs') | Out-Null
-    Copy-Item -LiteralPath 'docs\BOOKKEEPING.md','docs\APPROVAL_NUMBER.md','docs\PDF.md','docs\DUPLICATES.md','docs\RECEIPT_FIELDS.md','docs\NTS_API.md','docs\VAT_REVIEW.md','docs\TAX_INVOICES.md','docs\RELEASE_NOTES.md' -Destination (Join-Path $packageRoot 'docs')
+    Copy-Item -LiteralPath 'docs\BOOKKEEPING.md','docs\APPROVAL_NUMBER.md','docs\PDF.md','docs\DUPLICATES.md','docs\RECEIPT_FIELDS.md','docs\NTS_API.md','docs\VAT_REVIEW.md','docs\TAX_INVOICES.md','docs\RELEASE_NOTES.md','docs\OCR_BUNDLED.md' -Destination (Join-Path $packageRoot 'docs')
     # Java 배포판의 고지·버전과 jlink의 runtime/legal을 함께 전달합니다.
     Copy-Item -LiteralPath (Join-Path $JdkHome 'release') -Destination (Join-Path $packageRoot 'runtime-version.txt')
     foreach ($noticeName in @('NOTICE','LICENSE')) {
@@ -61,6 +61,7 @@ try {
     }
     if (-not $ManualDirectory) { $ManualDirectory = Join-Path $PSScriptRoot 'release' }
     foreach ($manualName in @("ReceiptToExcel-$appVersion-사용방법.pdf", "ReceiptToExcel-$appVersion-Windows-OCR-안내.pdf")) {
+        if ($SkipPdfManuals) { break }
         $manual = Join-Path $ManualDirectory $manualName
         if (Test-Path -LiteralPath $manual) { Copy-Item -LiteralPath $manual -Destination (Join-Path $packageRoot 'docs') }
         elseif ($PaddleBundle) { throw "Missing release manual: $manual. Supply -ManualDirectory." }
