@@ -34,13 +34,13 @@ public class OcrSettings {
                     if(!p.waitFor(60,java.util.concurrent.TimeUnit.SECONDS)){p.destroyForcibly();throw new IOException("Model cache preparation timed out");}
                     String output=new String(p.getInputStream().readAllBytes(),StandardCharsets.UTF_8).trim();
                     if(p.exitValue()!=0||output.isBlank())throw new IOException(Files.readString(prepLog));
-                    modelCache=output;bundleMessage="동봉된 Python·경량 검출 모델·한국어 인식 모델을 사용합니다. 별도 설치가 필요하지 않습니다.";
+                    modelCache=output;bundleMessage="동봉된 Python·경량/서버 검출 모델·한국어 인식 모델을 사용합니다. 별도 설치가 필요하지 않습니다.";
                 }finally{Files.deleteIfExists(prepLog);}
             }catch(Exception e){
                 bundleMessage="동봉된 Paddle 환경 준비에 실패했습니다. ZIP 전체를 다시 풀고 Paddle 실행 확인을 눌러 주세요. "+e.getMessage();
                 if(e instanceof InterruptedException)Thread.currentThread().interrupt();
             }
-            current=new Selection(current.engine(),"PP-OCRv5_mobile_det",bundle.resolve("python/python.exe").toString(),modelCache);
+            current=new Selection(current.engine(),current.detector(),bundle.resolve("python/python.exe").toString(),modelCache);
         }
     }
     OcrSettings(Path file,Selection initial) throws IOException {
@@ -56,7 +56,6 @@ public class OcrSettings {
     public Selection forUse(Selection value){
         Selection n=normalize(value);
         if(bundle==null)return n;
-        if(!n.detector().equals("PP-OCRv5_mobile_det"))throw ReceiptService.bad("이 배포판에는 경량 검출 모델만 포함되어 있습니다.");
         return new Selection(n.engine(),n.detector(),current.python(),current.cache());
     }
     static Selection normalize(Selection value) {

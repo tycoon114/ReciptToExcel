@@ -15,6 +15,18 @@ import java.util.*;
  */
 @Service
 public class ExcelExporter {
+
+    private final ReceiptPhotoRows photos;
+
+    public ExcelExporter() {
+        this(null);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public ExcelExporter(@org.springframework.beans.factory.annotation.Value("${app.data-dir}") String dataDirectory) {
+        photos = new ReceiptPhotoRows(dataDirectory);
+    }
+
     // 이 순서를 바꾸면 values의 값 순서, 집계 수식의 열 참조, 구글 전송 범위도 함께 검토해야 합니다.
     public static final List<String> HEADERS =
             List.of(
@@ -82,15 +94,18 @@ public class ExcelExporter {
                     "KRW · 부가세 공제 검토는 자동 제안이며 세무사 최종 확인 · "
                             + (template
                                     ? "파란 글씨 칸에 입력 · 미확인 세액은 빈칸 · 세액 합계는 입력값만 합산"
-                                    : "확정 건 · 조회 조건과 정렬 적용 · 미확인 세액은 빈칸 · 세액 합계는 입력값만 합산"),
+                                    : "확정 건 · 미확인 세액은 빈칸 · 영수증 사진은 해당 거래 왼쪽 +로 펼치기"),
                     text);
             ledger.addMergedRegion(new CellRangeAddress(1, 1, 0, LAST_COLUMN));
             for (int c = 0; c < XLSX_HEADERS.size(); c++) put(ledger, 3, c, XLSX_HEADERS.get(c), header);
             ledger.setColumnWidth(PRODUCT_NAMES_COLUMN,44*256);
+            int[] widths = {10, 14, 24, 18, 70, 16, 34, 19, 19, 17, 15, 14, 16, 40, 14, 18, 32, 24, 22, 16, 40, 18, 28, 18, 30, 24, 28, 52};
+            for (int c = 0; c < widths.length; c++) ledger.setColumnWidth(column(HEADERS.get(c)), widths[c] * 256);
             // POI 행 번호는 0부터, 수식의 엑셀 행 번호는 1부터 시작하므로 데이터 첫 행은 각각 4와 5입니다.
-            int count = template ? 200 : Math.max(1, expenses.size()), lastExcel = count + 4;
+            int count = template ? 200 : Math.max(1, expenses.size());
+            int nextRow = 4;
             for (int i = 0; i < count; i++) {
-                int r = i + 4;
+                int r = nextRow++;
                 for (int c = 0; c < XLSX_HEADERS.size(); c++) put(ledger, r, c, "", template ? editable : text);
                 ledger.getRow(r).setHeightInPoints(template ? 30 : 78);
                 put(ledger,r,PRODUCT_NAMES_COLUMN,i<expenses.size()?expenses.get(i).productNames():"",wrap);
@@ -112,10 +127,12 @@ public class ExcelExporter {
                         // OCR나 사용자가 입력한 상호·메모는 수식이 아니라 문자열 셀로 기록합니다.
                         else cell.setCellValue(Objects.toString(v, ""));
                     }
+                    if (!template && photos.append(book, ledger, r, column("계정과목"), e.imagePath())) nextRow++;
                 }
             }
             // 금액·공급가액·부가세는 입력된 값만 합산하며 미확인 세액을 추정해서 채우지 않습니다.
-            int total = count + 5;
+            int lastExcel = nextRow;
+            int total = nextRow + 1;
             put(ledger, total, column("적요"), "합계", header);
             for (String name : List.of("총금액(원)","공급가액(원)","부가세(원)")) {
                 int c=column(name);
@@ -128,10 +145,8 @@ public class ExcelExporter {
                                 + lastExcel
                                 + ")");
             }
-            ledger.setAutoFilter(new CellRangeAddress(3, count + 3, 0, LAST_COLUMN));
+            ledger.setAutoFilter(new CellRangeAddress(3, nextRow - 1, 0, LAST_COLUMN));
             ledger.createFreezePane(4, 4);
-            int[] widths = {10, 14, 24, 18, 70, 16, 34, 19, 19, 17, 15, 14, 16, 40, 14, 18, 32, 24, 22, 16, 40, 18, 28, 18, 30, 24, 28, 52};
-            for (int c = 0; c < widths.length; c++) ledger.setColumnWidth(column(HEADERS.get(c)), widths[c] * 256);
             // 빈 양식을 엑셀에서 직접 입력할 때도 앱과 같은 계정과목·결제수단 목록을 사용합니다.
             var validation = ledger.getDataValidationHelper();
             for (var spec :

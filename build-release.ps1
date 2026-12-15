@@ -53,7 +53,7 @@ try {
     Copy-Item -LiteralPath 'release\RUNTIME-NOTICE.md' -Destination $packageRoot
     if ($PaddleBundle) {
         $bundleSource = (Resolve-Path -LiteralPath $PaddleBundle).Path
-        foreach ($part in @('python\python.exe','prepare-model-cache.py','models\official_models\PP-OCRv5_mobile_det\inference.json','models\official_models\korean_PP-OCRv5_mobile_rec\inference.json')) {
+        foreach ($part in @('python\python.exe','prepare-model-cache.py','models\official_models\PP-OCRv5_mobile_det\inference.json','models\official_models\PP-OCRv5_mobile_det\inference.pdiparams','models\official_models\PP-OCRv5_mobile_det\inference.yml','models\official_models\PP-OCRv5_server_det\inference.json','models\official_models\PP-OCRv5_server_det\inference.pdiparams','models\official_models\PP-OCRv5_server_det\inference.yml','models\official_models\korean_PP-OCRv5_mobile_rec\inference.json','models\official_models\korean_PP-OCRv5_mobile_rec\inference.pdiparams','models\official_models\korean_PP-OCRv5_mobile_rec\inference.yml')) {
             if (-not (Test-Path -LiteralPath (Join-Path $bundleSource $part))) { throw "Missing Paddle bundle file: $part" }
         }
         Copy-Item -LiteralPath $bundleSource -Destination (Join-Path $packageRoot 'ocr') -Recurse

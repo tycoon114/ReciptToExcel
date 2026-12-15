@@ -1,6 +1,6 @@
 # PaddleOCR 동봉 환경 고지
 
-PaddlePaddle 3.3.1, PaddleOCR 3.3.2, PaddleX 3.3.13, CPython 3.13.17 및 의존 패키지와 PP-OCRv5_mobile_det / korean_PP-OCRv5_mobile_rec 모델이 포함됩니다. Python은 PSF 라이선스, Paddle 계열은 Apache License 2.0에 따라 제공됩니다. 개별 패키지의 LICENSE 및 dist-info 고지를 ocr/python/Lib/site-packages 안에 그대로 포함했습니다.
+PaddlePaddle 3.3.1, PaddleOCR 3.3.2, PaddleX 3.3.13, CPython 3.13.17 및 의존 패키지와 PP-OCRv5_mobile_det / PP-OCRv5_server_det / korean_PP-OCRv5_mobile_rec 모델이 포함됩니다. Python은 PSF 라이선스, Paddle 계열은 Apache License 2.0에 따라 제공됩니다. 개별 패키지의 LICENSE 및 dist-info 고지를 ocr/python/Lib/site-packages 안에 그대로 포함했습니다.
 
 Microsoft Visual C++ 런타임 DLL도 Python 실행 파일 옆에 포함됩니다. Microsoft 사용 조건: https://aka.ms/VCRedistLicense . Java 런타임 고지는 RUNTIME-NOTICE.md 및 runtime/legal을 참고하세요.
 

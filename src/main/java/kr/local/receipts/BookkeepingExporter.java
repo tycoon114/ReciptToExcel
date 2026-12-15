@@ -11,6 +11,18 @@ import java.util.*;
 /** 경비 분개와 취소 이력을 보존하며, 기본 보기에는 주요 기장 항목만 표시합니다. */
 @Service
 public class BookkeepingExporter {
+
+    private final ReceiptPhotoRows photos;
+
+    public BookkeepingExporter() {
+        this(null);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public BookkeepingExporter(@org.springframework.beans.factory.annotation.Value("${app.data-dir}") String dataDirectory) {
+        photos = new ReceiptPhotoRows(dataDirectory);
+    }
+
     private static final List<String> JOURNAL_HEADERS=List.of("전표번호","기장일","거래일","거래시간","거래처","계정과목","적요","구입 품명","거래처주소","차변(원)","대변(원)","기장자",
             "부가세 공제 검토","공제 검토 사유","승인번호","사업자등록번호","거래처과세유형","사업자상태","사업자조회일시(UTC)");
     private static final List<String> CANCEL_HEADERS=List.of("전표번호","기장일","거래일","거래시간","거래처","적요","구입 품명","거래처주소","원전표 금액(원)","기장자","취소자","취소시각(UTC)","취소사유",
@@ -34,7 +46,7 @@ public class BookkeepingExporter {
             CellStyle money = book.createCellStyle(); money.setDataFormat(book.createDataFormat().getFormat("#,##0"));
             CellStyle date = book.createCellStyle(); date.setDataFormat(book.createDataFormat().getFormat("yyyy-mm-dd"));date.setAlignment(HorizontalAlignment.CENTER);
             var reviewStyles=VatReviewWorkbook.styles(book);
-            var journal = sheet(book, "분개장", "기장 완료 전표만 포함 · 취소 전표 제외 · 원 단위 · 품명은 기장 당시 저장값 · 오른쪽 +로 상세 열 펼치기",JOURNAL_HEADERS,header);
+            var journal = sheet(book, "분개장", "기장 완료 전표만 포함 · 취소 전표 제외 · 원 단위 · 품명은 기장 당시 저장값 · 왼쪽 +로 사진 펼치기 · 오른쪽 +로 상세 열 펼치기",JOURNAL_HEADERS,header);
             var totals = new TreeMap<String,long[]>();
             int row = 4; long debit = 0, credit = 0;
             for (var entry : entries) {
@@ -52,6 +64,8 @@ public class BookkeepingExporter {
                     sum[dr ? 0 : 1] += line.amount();
                     if (dr) debit += line.amount(); else credit += line.amount();
                 }
+                if (photos.append(book, (org.apache.poi.xssf.usermodel.XSSFSheet) journal, row - 1,
+                        column(journal, "거래일"), entry.imagePath())) row++;
             }
             journal.setAutoFilter(new CellRangeAddress(3,Math.max(3,row-1),0,JOURNAL_HEADERS.size()-1));
             writeTotal(journal,row+1,JOURNAL_HEADERS.size(),Map.of(column(journal,"차변(원)"),debit,column(journal,"대변(원)"),credit),money,date);
@@ -152,6 +166,7 @@ public class BookkeepingExporter {
         for(Sheet sheet:book) {
             boolean guide=sheet.getSheetName().equals("부가세검토안내");
             for(Row row:sheet) {
+                if (row.getZeroHeight()) continue;
                 boolean total=row.getCell(0)!=null&&row.getCell(0).getCellType()==CellType.STRING&&row.getCell(0).getStringCellValue().equals("합계");
                 if(!guide&&row.getRowNum()<3){
                     var s=book.createCellStyle();s.setWrapText(true);s.setVerticalAlignment(VerticalAlignment.CENTER);

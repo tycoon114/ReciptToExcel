@@ -5,7 +5,7 @@ window.OcrSettingsUI=(()=>{
   function message(text,error=false){el('ocr-settings-message').textContent=text;el('ocr-settings-message').classList.toggle('form-error',error);}
   function fields(){return {engine:el('ocr-engine').value,detector:el('ocr-detector').value,python:el('ocr-python').value.trim(),cache:el('ocr-cache').value.trim()};}
   function toggle(){el('ocr-paddle-fields').hidden=el('ocr-engine').value!=='PADDLE';el('ocr-test').disabled=busy||el('ocr-engine').value!=='PADDLE';}
-  function lock(value){busy=value;el('ocr-settings-form').querySelectorAll('button,input,select').forEach(x=>x.disabled=value);if(bundled){el('ocr-detector').querySelector('[value=PP-OCRv5_server_det]').disabled=true;el('ocr-python').disabled=true;el('ocr-cache').disabled=true;}toggle();}
+  function lock(value){busy=value;el('ocr-settings-form').querySelectorAll('button,input,select').forEach(x=>x.disabled=value);if(bundled){el('ocr-python').disabled=true;el('ocr-cache').disabled=true;}toggle();}
   async function open(){
     if(busy)return;
     message('설정을 불러오는 중…');el('ocr-settings').showModal();lock(true);

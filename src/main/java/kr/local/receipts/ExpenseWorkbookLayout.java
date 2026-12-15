@@ -22,6 +22,7 @@ final class ExpenseWorkbookLayout {
             boolean guide=sheet.getSheetName().equals("부가세검토안내");
             int columns=guide?2:sheet.getRow(3).getLastCellNum();
             for(Row row:sheet) {
+                if (row.getZeroHeight()) continue;
                 if(!guide&&row.getRowNum()<3) {
                     if(row.getRowNum()==1&&row.getCell(0)!=null){
                         CellStyle note=book.createCellStyle();note.cloneStyleFrom(row.getCell(0).getCellStyle());note.setWrapText(true);
